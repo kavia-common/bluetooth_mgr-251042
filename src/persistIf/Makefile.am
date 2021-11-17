@@ -20,8 +20,8 @@ SUBDIRS =
 
 INCLUDE_FILES =
 
-AM_CPPFLAGS = -Wall -Werror -I${top_srcdir}/include/common -I${top_srcdir}/include/persistIf -I${top_srcdir}/include/logger
-AM_LDFLAGS = $(RDKLOGGER_LIBS)
+AM_CPPFLAGS = -Wall -Werror -I${top_srcdir}/include/common -I${top_srcdir}/include/persistIf -I${top_srcdir}/include/logger -I${top_srcdir}/include/safec $(SAFEC_CFLAGS)
+AM_LDFLAGS = $(RDKLOGGER_LIBS) $(SAFEC_LFLAGS)
 AM_LDFLAGS += $(LIBCJSON_LIBS)
 lib_LTLIBRARIES = libbtrMgrPersistInterface.la
 libbtrMgrPersistInterface_la_SOURCES =btrMgr_persistIface.c

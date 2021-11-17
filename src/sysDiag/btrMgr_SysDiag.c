@@ -42,6 +42,8 @@
 #include "pwrMgr.h"
 #endif
 
+#include "safec_lib.h"
+
 /* Interface lib Headers */
 #include "btrMgr_logger.h"
 
@@ -188,7 +190,7 @@ BTRMgr_SD_Init (
         return eBTRMgrFailure;
     }
 
-    memset(sDHandle, 0, sizeof(stBTRMgrSDHdl));
+    MEMSET_S(sDHandle, sizeof(stBTRMgrSDHdl), 0, sizeof(stBTRMgrSDHdl));
     sDHandle->lstBtrMgrSysDiagStat.enSysDiagChar = BTRMGR_SYS_DIAG_UNKNOWN;
 #ifdef BTRTEST_SYS_DIAG_ENABLE
     sDHandle->_powerState = IARM_BUS_PWRMGR_POWERSTATE_OFF;
@@ -278,7 +280,7 @@ BTRMGR_SysDiag_GetData (
             char lValue[BTRMGR_STR_LEN_MAX] = "";
 #ifdef BTRTEST_SYS_DIAG_ENABLE
             IARM_Bus_SYSMgr_GetSystemStates_Param_t param = { 0 };
-            memset(&param, 0, sizeof(param));
+            MEMSET_S(&param, sizeof(param), 0, sizeof(param));
 #endif
 
             btrMgr_SysDiag_getDiagInfoFromPipe("grep BOX_TYPE /etc/device.properties | cut -d'=' -f2", lValue);
@@ -325,7 +327,7 @@ BTRMGR_SysDiag_GetData (
         case BTRMGR_SYS_DIAG_WIFIRADIO2STATUS: {
 #ifdef BTRTEST_SYS_DIAG_ENABLE
             IARM_BUS_WiFi_DiagsPropParam_t param = { 0 };
-            memset(&param, 0, sizeof(param));
+            MEMSET_S(&param, sizeof(param), 0, sizeof(param));
 
             lIARMStatus = IARM_Bus_Call(IARM_BUS_NM_SRV_MGR_NAME, IARM_BUS_WIFI_MGR_API_getRadioProps, (void *)&param, sizeof(param));
 
@@ -352,7 +354,7 @@ BTRMGR_SysDiag_GetData (
             char lValue[BTRMGR_STR_LEN_MAX] = "";
 #ifdef BTRTEST_SYS_DIAG_ENABLE
             IARM_Bus_SYSMgr_GetSystemStates_Param_t param = { 0 };
-            memset(&param, 0, sizeof(param));
+            MEMSET_S(&param, sizeof(param), 0, sizeof(param));
 #endif
 
             btrMgr_SysDiag_getDiagInfoFromPipe("grep GATEWAY_DEVICE /etc/device.properties | cut -d'=' -f2", lValue);
@@ -450,8 +452,8 @@ BTRMGR_SysDiag_ConnectToWifi (
     IARM_Result_t retVal = IARM_RESULT_SUCCESS;
     IARM_Bus_WiFiSrvMgr_Param_t param;
 
-    strcpy(param.data.connect.ssid, aSSID);
-    strcpy(param.data.connect.passphrase, aPassword);
+    STRCPY_S(param.data.connect.ssid, sizeof(param.data.connect.ssid), aSSID);
+    STRCPY_S(param.data.connect.passphrase, sizeof(param.data.connect.passphrase), aPassword);
     param.data.connect.security_mode = (SsidSecurity)aSecurityMode;
 
     retVal = IARM_Bus_Call(IARM_BUS_NM_SRV_MGR_NAME, IARM_BUS_WIFI_MGR_API_connect, (void *)&param, sizeof(param));
@@ -507,7 +509,7 @@ btrMgr_SysDiag_powerModeChangeCb (
                         stBTRMgrSysDiagStatus   lstBtrMgrSysDiagStat;
                         eBTRMgrRet              leBtrMgrSdRet = eBTRMgrSuccess;
 
-                        memcpy(&lstBtrMgrSysDiagStat, &gpstSDHandle->lstBtrMgrSysDiagStat, sizeof(stBTRMgrSysDiagStatus));
+                        MEMCPY_S(&lstBtrMgrSysDiagStat, sizeof(stBTRMgrSysDiagStatus), &gpstSDHandle->lstBtrMgrSysDiagStat, sizeof(stBTRMgrSysDiagStatus));
                         if ((leBtrMgrSdRet = gpstSDHandle->fpcBSdStatus(&lstBtrMgrSysDiagStat, gpstSDHandle->pvcBUserData)) != eBTRMgrSuccess) {
                             BTRMGRLOG_ERROR("BTRMGR_SYS_DIAG_POWERSTATE - Device woke up - NOT PROCESSED\n");
                         }

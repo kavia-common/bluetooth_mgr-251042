@@ -44,6 +44,7 @@
 #include "sysMgr.h"
 #endif
 
+#include "safec_lib.h"
 
 #include "cJSON.h"
 //#include "sysUtils.h"
@@ -207,7 +208,7 @@ BTRMGR_LeDecodeRxdWifiPayload (
             BTRMGRLOG_ERROR("Unable to decrypt wifi settings");
         }
         else {
-            memset(&WifiCreds, 0, sizeof(WifiCreds));
+            MEMSET_S(&WifiCreds, sizeof(WifiCreds), 0, sizeof(WifiCreds));
             int ret = get_wifi_creds(wifi_settings, &WifiCreds, entry, &noofEntries);
             if (ret == 0) {
                 BTRMGRLOG_DEBUG("wifi creds for %s radio: ssid (%s) password (%s)",
@@ -400,7 +401,7 @@ BTRMGR_LeWifi_CheckWifiConnSuccess (
     //IARM_Result_t retVal = IARM_RESULT_SUCCESS;
     IARM_Bus_WiFiSrvMgr_Param_t param;
 
-    memset(&param, 0, sizeof(param));
+    MEMSET_S(&param, sizeof(param), 0, sizeof(param));
 
     IARM_Bus_Call(IARM_BUS_NM_SRV_MGR_NAME, IARM_BUS_WIFI_MGR_API_getConnectedSSID, (void *)&param, sizeof(param));
 
@@ -427,8 +428,8 @@ BTRMGR_LeWifi_ConnectToWifi (
     IARM_Result_t retVal = IARM_RESULT_SUCCESS;
     IARM_Bus_WiFiSrvMgr_Param_t param;
 
-    strcpy(param.data.connect.ssid, aSSID);
-    strcpy(param.data.connect.passphrase, aPassword);
+    STRCPY_S(param.data.connect.ssid,sizeof(param.data.connect.ssid), aSSID);
+    STRCPY_S(param.data.connect.passphrase,sizeof(param.data.connect.passphrase), aPassword);
     param.data.connect.security_mode = (SsidSecurity)aSecurityMode;
     BTRMGRLOG_DEBUG("Wifi ssid is : %s\n", aSSID);
     BTRMGRLOG_DEBUG("Wifi pwd is : %s\n", aPassword);

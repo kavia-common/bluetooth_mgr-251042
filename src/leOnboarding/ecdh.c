@@ -29,6 +29,8 @@
 #include "btrMgr_logger.h"
 #include "ecdh.h"
 
+#include "safec_lib.h"
+
 #define _DEBUG_CRYPTO_ 1
 
 
@@ -211,8 +213,7 @@ ECDH_Decrypt(
 
   // copy payload to output parameters
   p = (char *) malloc(sizeof(byte_t) * (decrypted.length + 1));
-  memcpy(p, decrypted.data, decrypted.length);
-  p[decrypted.length] = '\0';
+  MEMCPY_S(p,decrypted.length + 1, decrypted.data, decrypted.length);
 
   *clear_text = p;
   *clear_text_length = decrypted.length;
@@ -268,7 +269,7 @@ baFromBase64(byteArray_t* decoded_data, char const* encoded_data)
   BIO_set_flags(buff, BIO_CLOSE);
 
   baInit(decoded_data, encoded_length);
-  memset(decoded_data->data, 0, encoded_length);
+  MEMSET_S(decoded_data->data, encoded_length,  0, encoded_length);
   decoded_data->length = 0;
 
   bytes_written = BIO_read(buff, decoded_data->data, encoded_length);
@@ -535,7 +536,7 @@ baInit(
     {
       size_t n = sizeof(byte_t) * length;
       v->data = (byte_t *) malloc(n);
-      memset(v->data, 0, n);
+      MEMSET_S(v->data, n, 0, n);
       v->length = length;
     }
     else

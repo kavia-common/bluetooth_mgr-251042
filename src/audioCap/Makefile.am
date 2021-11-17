@@ -20,7 +20,7 @@ SUBDIRS =
 
 INCLUDE_FILES =
 
-AM_CPPFLAGS = -Wall -Werror -I${top_srcdir}/include/common -I${top_srcdir}/include/audioCap -I${top_srcdir}/include/logger
+AM_CPPFLAGS = -Wall -Werror -I${top_srcdir}/include/common -I${top_srcdir}/include/audioCap -I${top_srcdir}/include/logger -I${top_srcdir}/include/safec
 AM_LDFLAGS =
 
 if USE_ACM
@@ -35,7 +35,7 @@ endif
 
 lib_LTLIBRARIES = libbtrMgrAudioCapture.la
 libbtrMgrAudioCapture_la_SOURCES = btrMgr_audioCap.c
-libbtrMgrAudioCapture_la_CFLAGS = $(INCLUDE_FILES) $(GLIB_CFLAGS)
-libbtrMgrAudioCapture_la_LIBADD = $(GLIB_LIBS) $(AUDIOCAPTURE_LIBS)
+libbtrMgrAudioCapture_la_CFLAGS = $(INCLUDE_FILES) $(GLIB_CFLAGS) $(SAFEC_CFLAGS)
+libbtrMgrAudioCapture_la_LIBADD = $(GLIB_LIBS) $(AUDIOCAPTURE_LIBS) $(SAFEC_LFLAGS)
 
 include_HEADERS = $(top_srcdir)/include/audioCap/btrMgr_audioCap.h

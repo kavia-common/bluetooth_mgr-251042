@@ -20,8 +20,8 @@ SUBDIRS =
 
 INCLUDE_FILES =
 
-AM_CPPFLAGS = -Wall -Werror -I${top_srcdir}/include/common -I${top_srcdir}/include/leOnboarding -I${top_srcdir}/include/logger
-AM_LDFLAGS = $(RDKLOGGER_LIGS)
+AM_CPPFLAGS = -Wall -Werror -I${top_srcdir}/include/common -I${top_srcdir}/include/leOnboarding -I${top_srcdir}/include/logger -I${top_srcdir}/include/safec $(SAFEC_CFLAGS)
+AM_LDFLAGS = $(RDKLOGGER_LIGS) $(SAFEC_LFLAGS)
 AM_LDFLAGS += -lssl -lcrypto
 
 if USE_SYS_DIAG

@@ -39,6 +39,7 @@
 #include "btrMgr_streamIn.h"
 #include "btrMgr_audioCap.h"
 
+#include "safec_lib.h"
 
 typedef struct appDataStruct{
     tBTRCoreHandle          hBTRCore;
@@ -375,7 +376,7 @@ main (
 
     appDataStruct stAppData;
 
-    memset(&stAppData, 0, sizeof(stAppData));
+    MEMSET_S(&stAppData, sizeof(stAppData), 0, sizeof(stAppData));
 
     snprintf(default_path, sizeof(default_path), "/org/bluez/agent_%d", getpid());
 
@@ -1050,7 +1051,7 @@ main (
                 } else
                 if (propSelection == 6) {
                     char val[15][64]; int i=0;
-                    memset (val, 0, sizeof(val));
+                    MEMSET_S(val, sizeof(val), 0, sizeof(val));
                     BTRCore_GetLEProperty(lhBTRCore, devnum, leUuidString, propSelection, (void*)&val);
                     printf("\n\tResult :\n");
                     for (; i < 15 && val[i][0]; i++) {
@@ -1513,7 +1514,7 @@ streamOutTestMainAlternate (
 #if defined(DISABLE_AUDIO_ENCODING)
     (void)extractWavHeader;
 #else
-    memset(&lstAudioWavHeader, 0, sizeof(lstAudioWavHeader));
+    MEMSET_S(&lstAudioWavHeader, sizeof(lstAudioWavHeader), 0, sizeof(lstAudioWavHeader));
     if (extractWavHeader(inFileFp, &lstAudioWavHeader)) {
         fprintf(stderr,"Invalid output file\n");
         return -1;
@@ -1758,7 +1759,6 @@ streamOutLiveTestMainAlternateStart (
     char*           argv[],
     appDataStruct*  pstAppData
 )  {
-
     int     inBytesToEncode = IN_BUF_SIZE;
     int     outFileFd       = 0;
     int     outMTUSize      = OUT_MTU_SIZE;
@@ -1819,7 +1819,7 @@ streamOutLiveTestMainAlternateStart (
         stBTRMgrPCMInfo* pstBtrMgrSoInPcmInfo = (stBTRMgrPCMInfo*)(lstBtrMgrSoInASettings.pstBtrMgrInCodecInfo);
         stBTRMgrPCMInfo* pstBtrMgrAcOutPcmInfo = (stBTRMgrPCMInfo*)(lstBtrMgrAcOutASettings.pstBtrMgrOutCodecInfo);
 
-        memcpy(pstBtrMgrSoInPcmInfo, pstBtrMgrAcOutPcmInfo, sizeof(stBTRMgrPCMInfo));
+        MEMCPY_S(pstBtrMgrSoInPcmInfo,sizeof(stBTRMgrPCMInfo), pstBtrMgrAcOutPcmInfo, sizeof(stBTRMgrPCMInfo));
     }
 
 

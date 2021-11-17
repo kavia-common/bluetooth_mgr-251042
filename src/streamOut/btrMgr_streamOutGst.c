@@ -46,6 +46,8 @@
 /* Local Headers */
 #include "btrMgr_streamOutGst.h"
 
+#include "safec_lib.h"
+
 
 /* Local defines */
 #define BTRMGR_SLEEP_TIMEOUT_MS             1   // Suspend execution of thread. Keep as minimal as possible
@@ -328,7 +330,7 @@ BTRMgr_SO_GstInit (
         return eBTRMgrSOGstFailure;
     }
 
-    memset((void*)pstBtrMgrSoGst, 0, sizeof(stBTRMgrSOGst));
+    MEMSET_S((void*)pstBtrMgrSoGst, sizeof(stBTRMgrSOGst), 0, sizeof(stBTRMgrSOGst));
 
     gst_init (NULL, NULL);
 
@@ -535,7 +537,7 @@ BTRMgr_SO_GstDeInit (
 #endif
 
 
-    memset((void*)pstBtrMgrSoGst, 0, sizeof(stBTRMgrSOGst));
+    MEMSET_S((void*)pstBtrMgrSoGst, sizeof(stBTRMgrSOGst), 0, sizeof(stBTRMgrSOGst));
     free((void*)pstBtrMgrSoGst);
     pstBtrMgrSoGst = NULL;
 
@@ -1044,7 +1046,7 @@ btrMgr_SO_GstSendBuffer (                   /* TODO: Move whole function to stat
         gst_buffer_map (gstBuf, &gstBufMap, GST_MAP_WRITE);
 
         //TODO: Repalce memcpy and new_alloc if possible
-        memcpy (gstBufMap.data, pcInBuf + i32InBufOffset, pstBtrMgrSoGst->i32InBufMaxSize);
+        MEMCPY_S(gstBufMap.data, pstBtrMgrSoGst->i32InBufMaxSize, pcInBuf + i32InBufOffset, pstBtrMgrSoGst->i32InBufMaxSize);
 
         //TODO: Arrive at this vale based on Sampling rate, bits per sample, num of Channels and the 
         // size of the incoming buffer (which represents the num of samples received at this instant)
@@ -1076,7 +1078,7 @@ btrMgr_SO_GstSendBuffer (                   /* TODO: Move whole function to stat
         gst_buffer_map (gstBuf, &gstBufMap, GST_MAP_WRITE);
 
         //TODO: Repalce memcpy and new_alloc if possible
-        memcpy (gstBufMap.data, pcInBuf + i32InBufOffset, aiInBufSize);
+        MEMCPY_S(gstBufMap.data, aiInBufSize, pcInBuf + i32InBufOffset, aiInBufSize);
 
         //TODO: Arrive at this vale based on Sampling rate, bits per sample, num of Channels and the 
         // size of the incoming buffer (which represents the num of samples received at this instant)
@@ -1181,7 +1183,7 @@ btrMgr_SO_g_timeout_EmptyBufPushCb (
         return FALSE;
     }
 
-    memset(pcInBuf, 0, pstBtrMgrSoGst->i32InBufMaxSize);
+    MEMSET_S(pcInBuf, pstBtrMgrSoGst->i32InBufMaxSize, 0, pstBtrMgrSoGst->i32InBufMaxSize);
     if (btrMgr_SO_GstSendBuffer(pstBtrMgrSoGst, pcInBuf, pstBtrMgrSoGst->i32InBufMaxSize) != eBTRMgrSOGstSuccess) {
         BTRMGRLOG_WARN ("GTimeOut - Unable to Push Enpty Buffer\n");
     }

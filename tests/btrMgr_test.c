@@ -26,6 +26,8 @@
 #include "rfcapi.h"
 #endif
 
+#include "safec_lib.h"
+
 /* Tile Specific TOA msg feilds */
 # define _1_BYTE_TOA_CID                    "00"
 # define _4_BYTE_TOA_SESSION_TOKEN          "00000000"
@@ -250,7 +252,7 @@ void getString (char* mychoice)
     {
         cliArgCounter++;
         if (cliArgCounter < gArgc){
-           strcpy(mychoice , gArgv[cliArgCounter]);
+           STRCPY_S(mychoice, BTRMGR_NAME_LEN_MAX, gArgv[cliArgCounter]);
         }
         else{
            printf("\n No Value entered , Sending NULL \n");
@@ -476,7 +478,7 @@ BTRMGR_Result_t eventCallback (BTRMGR_EventMessage_t event)
             /* Send event response */
             BTRMGR_EventResponse_t  lstBtrMgrEvtRsp;
             
-            memset(&lstBtrMgrEvtRsp, 0, sizeof(lstBtrMgrEvtRsp));
+            MEMSET_S(&lstBtrMgrEvtRsp, sizeof(lstBtrMgrEvtRsp), 0, sizeof(lstBtrMgrEvtRsp));
             lstBtrMgrEvtRsp.m_eventResp = 1;
             lstBtrMgrEvtRsp.m_eventType = BTRMGR_EVENT_DEVICE_OP_INFORMATION;
             strncpy(lstBtrMgrEvtRsp.m_writeData, event.m_deviceOpInfo.m_writeData, BTRMGR_MAX_DEV_OP_DATA_LEN - 1);
@@ -568,7 +570,9 @@ int main(int argc, char *argv[])
         for (counter = 0; counter < argc; ++counter) {
             sz = strlen(argv[counter]) + 1;
             gArgv[counter] = malloc(sz * sizeof (char));
-            strcpy(gArgv[counter], argv[counter]);
+            if (gArgv[counter] != 0) {
+                STRCPY_S(gArgv[counter],sz, argv[counter]);
+            }
         }
 
         for (counter = 0; counter < argc; ++counter) {
@@ -594,7 +598,7 @@ int main(int argc, char *argv[])
                 break;
             case 2:
                 {
-                    memset (array, '\0', sizeof(array));
+                    MEMSET_S(array, sizeof(array), '\0', sizeof(array));
                     printf ("Please Enter the name that you want to set to your adapter\t: ");
                     getString(array);
 
@@ -608,7 +612,7 @@ int main(int argc, char *argv[])
                 break;
             case 3:
                 {
-                    memset (array, '\0', sizeof(array));
+                    MEMSET_S(array, sizeof(array), '\0', sizeof(array));
                     rc = BTRMGR_GetAdapterName(0, array);
                     if (BTRMGR_RESULT_SUCCESS != rc)
                         printf ("failed\n");
@@ -715,7 +719,7 @@ int main(int argc, char *argv[])
                 {
                     BTRMGR_DiscoveredDevicesList_t discoveredDevices;
 
-                    memset (&discoveredDevices, 0, sizeof(discoveredDevices));
+                    MEMSET_S(&discoveredDevices, sizeof(discoveredDevices), 0, sizeof(discoveredDevices));
                     rc = BTRMGR_GetDiscoveredDevices(0, &discoveredDevices);
                     if (BTRMGR_RESULT_SUCCESS != rc)
                         printf ("failed\n");
@@ -766,7 +770,7 @@ int main(int argc, char *argv[])
                 {
                     BTRMGR_PairedDevicesList_t pairedDevices;
 
-                    memset (&pairedDevices, 0, sizeof(pairedDevices));
+                    MEMSET_S(&pairedDevices, sizeof(pairedDevices), 0, sizeof(pairedDevices));
                     rc = BTRMGR_GetPairedDevices(0, &pairedDevices);
                     if (BTRMGR_RESULT_SUCCESS != rc)
                         printf ("failed\n");
@@ -822,8 +826,8 @@ int main(int argc, char *argv[])
                     int i = 0;
 
                     handle = 0;
-                    memset (array, '\0', sizeof(array));
-                    memset (&deviceProperty, 0, sizeof(deviceProperty));
+                    MEMSET_S(array, sizeof(array), '\0', sizeof(array));
+                    MEMSET_S(&deviceProperty, sizeof(deviceProperty), 0, sizeof(deviceProperty));
 
                     printf ("Please Enter the device Handle number of the device that you want to query \t: ");
                     handle = getDeviceSelection();
@@ -903,7 +907,7 @@ int main(int argc, char *argv[])
             case 21:
                {
                    BTRMGR_EventResponse_t  lstBtrMgrEvtRsp;
-                   memset(&lstBtrMgrEvtRsp, 0, sizeof(lstBtrMgrEvtRsp));
+                   MEMSET_S(&lstBtrMgrEvtRsp, sizeof(lstBtrMgrEvtRsp), 0, sizeof(lstBtrMgrEvtRsp));
 
                    lstBtrMgrEvtRsp.m_deviceHandle = gDeviceHandle;
                    lstBtrMgrEvtRsp.m_eventType = BTRMGR_EVENT_RECEIVED_EXTERNAL_PAIR_REQUEST;
@@ -918,7 +922,7 @@ int main(int argc, char *argv[])
             case 22:
                {
                    BTRMGR_EventResponse_t  lstBtrMgrEvtRsp;
-                   memset(&lstBtrMgrEvtRsp, 0, sizeof(lstBtrMgrEvtRsp));
+                   MEMSET_S(&lstBtrMgrEvtRsp,  sizeof(lstBtrMgrEvtRsp), 0, sizeof(lstBtrMgrEvtRsp));
 
                    lstBtrMgrEvtRsp.m_deviceHandle = gDeviceHandle;
                    lstBtrMgrEvtRsp.m_eventType = BTRMGR_EVENT_RECEIVED_EXTERNAL_PAIR_REQUEST;
@@ -933,7 +937,7 @@ int main(int argc, char *argv[])
             case 23:
                {
                    BTRMGR_EventResponse_t  lstBtrMgrEvtRsp;
-                   memset(&lstBtrMgrEvtRsp, 0, sizeof(lstBtrMgrEvtRsp));
+                   MEMSET_S(&lstBtrMgrEvtRsp, sizeof(lstBtrMgrEvtRsp), 0, sizeof(lstBtrMgrEvtRsp));
 
                    lstBtrMgrEvtRsp.m_deviceHandle = gDeviceHandle;
                    lstBtrMgrEvtRsp.m_eventType = BTRMGR_EVENT_RECEIVED_EXTERNAL_CONNECT_REQUEST;
@@ -948,7 +952,7 @@ int main(int argc, char *argv[])
             case 24:
                {
                    BTRMGR_EventResponse_t  lstBtrMgrEvtRsp;
-                   memset(&lstBtrMgrEvtRsp, 0, sizeof(lstBtrMgrEvtRsp));
+                   MEMSET_S(&lstBtrMgrEvtRsp, sizeof(lstBtrMgrEvtRsp), 0, sizeof(lstBtrMgrEvtRsp));
 
                    lstBtrMgrEvtRsp.m_deviceHandle = gDeviceHandle;
                    lstBtrMgrEvtRsp.m_eventType = BTRMGR_EVENT_RECEIVED_EXTERNAL_CONNECT_REQUEST;
@@ -963,7 +967,7 @@ int main(int argc, char *argv[])
             case 25:
                {
                    BTRMGR_EventResponse_t  lstBtrMgrEvtRsp;
-                   memset(&lstBtrMgrEvtRsp, 0, sizeof(lstBtrMgrEvtRsp));
+                   MEMSET_S(&lstBtrMgrEvtRsp, sizeof(lstBtrMgrEvtRsp), 0, sizeof(lstBtrMgrEvtRsp));
 
                    lstBtrMgrEvtRsp.m_deviceHandle = gDeviceHandle;
                    lstBtrMgrEvtRsp.m_eventType = BTRMGR_EVENT_RECEIVED_EXTERNAL_PLAYBACK_REQUEST;
@@ -978,7 +982,7 @@ int main(int argc, char *argv[])
             case 26:
                {
                    BTRMGR_EventResponse_t  lstBtrMgrEvtRsp;
-                   memset(&lstBtrMgrEvtRsp, 0, sizeof(lstBtrMgrEvtRsp));
+                   MEMSET_S(&lstBtrMgrEvtRsp, sizeof(lstBtrMgrEvtRsp), 0, sizeof(lstBtrMgrEvtRsp));
 
                    lstBtrMgrEvtRsp.m_deviceHandle = gDeviceHandle;
                    lstBtrMgrEvtRsp.m_eventType = BTRMGR_EVENT_RECEIVED_EXTERNAL_PLAYBACK_REQUEST;
@@ -1156,7 +1160,7 @@ int main(int argc, char *argv[])
                     } else
                     if (opt == 6) {
                        char val[5][BTRMGR_NAME_LEN_MAX]; int i=0;
-                       memset (val, 0, sizeof(val));
+                       MEMSET_S(val, sizeof(val), 0, sizeof(val));
                        if ((rc = BTRMGR_GetLeProperty (0, handle, luuid, opt, (void*)&val)) == BTRMGR_RESULT_SUCCESS) {
                           printf("\n Result :");
                           for(; i<5 && val[i][0]; i++) {
@@ -1414,7 +1418,7 @@ int main(int argc, char *argv[])
                     if (scanf("%d", &mediaElementType)) {
                     }
 
-                    memset (&mediaEementListInfo, 0, sizeof(BTRMGR_MediaElementListInfo_t));
+                    MEMSET_S(&mediaEementListInfo, sizeof(BTRMGR_MediaElementListInfo_t), 0, sizeof(BTRMGR_MediaElementListInfo_t));
 
                     rc = BTRMGR_GetMediaElementList(0, handle, mediaElementHdl, startIdx, endIdx, 0, mediaElementType, &mediaEementListInfo);
 
@@ -1425,7 +1429,7 @@ int main(int argc, char *argv[])
                         printf ("\n%4s\t%-20s\t\t%-60sPlayable\n", "SN", "MediaElementId", "MediaElementName");
                         while (ui16LoopIdx < mediaEementListInfo.m_numberOfElements) {
                             if (strlen(mediaEementListInfo.m_mediaElementInfo[ui16LoopIdx].m_mediaElementName) > 50) {
-                                strcpy (&mediaEementListInfo.m_mediaElementInfo[ui16LoopIdx].m_mediaElementName[50],"...");
+                                STRCPY_S(&mediaEementListInfo.m_mediaElementInfo[ui16LoopIdx].m_mediaElementName[50], strlen("..."),"...");
                             }
                             printf("\n%4u\t%020llu\t\t%-60s%d", ui16LoopIdx
                                                               , mediaEementListInfo.m_mediaElementInfo[ui16LoopIdx].m_mediaElementHdl

@@ -22,6 +22,8 @@
 #include "btmgr.h"
 #include <fcgi_stdio.h>
 
+#include "safec_lib.h"
+
 const char* pSplChar        = "%20";
 const char *pChangePower    = "ChangePower";
 const char *pSetPower       = "SetPower=";
@@ -172,8 +174,9 @@ void findAndReplaceSplCharWithSpace (char* ptr)
         char* p = NULL;
         char* t = ptr;
         char temp[1024];
+        errno_t r = -1;
 
-        memset(temp, '\0', sizeof(temp));
+        MEMSET_S(temp, sizeof(temp), '\0', sizeof(temp));
 
         l1 = strlen(pSplChar);
         while (1)
@@ -185,15 +188,26 @@ void findAndReplaceSplCharWithSpace (char* ptr)
                 l3 = strlen(p);
 
                 strncat (temp, ptr, (l2 - l3));
-                strcat (temp, " ");
+                r = strcat_s(temp, sizeof(temp), " ");
+                if (r != EOK) {
+                    ERR_CHK(r);
+                }
+
                 ptr = p+l1;
             }
             else
             {
-                strcat(temp, ptr);
+                r = strcat_s(temp, sizeof(temp), ptr);
+                if (r != EOK) {
+                    ERR_CHK(r);
+                }
+
                 break;
             }
         }
+
+        //TODO: sizeof Pointer
+        //STRCPY_S(t, sizeof(t), temp);
         strcpy (t, temp);
     }
 }
@@ -304,8 +318,8 @@ int main ()
 
                         if (0 == power_status)
                         {
-                            strcpy (temp1, "OFF");
-                            strcpy (temp2, "ON");
+                            STRCPY_S(temp1,sizeof(temp1), "OFF");
+                            STRCPY_S(temp2,sizeof(temp2), "ON");
                         }
 
 
@@ -334,7 +348,7 @@ int main ()
                     {
                         int length = strlen(pSaveName);
 
-                        memset (array, '\0', sizeof(array));
+                        MEMSET_S(array, sizeof(array), '\0', sizeof(array));
                         strncpy (array, (pInput+length), 30);
                         findAndReplaceSplCharWithSpace(array);
 
@@ -349,7 +363,7 @@ int main ()
                         int length = strlen(pPairTo);
                         unsigned long long int handle = 0;
 
-                        memset (array, '\0', sizeof(array));
+                        MEMSET_S(array, sizeof(array), '\0', sizeof(array));
                         strncpy (array, (pInput+length), 30);
                         handle = strtoll(array, NULL, 0);
 
@@ -365,7 +379,7 @@ int main ()
                         int length = strlen(pUnPairTo);
                         unsigned long long int handle = 0;
 
-                        memset (array, '\0', sizeof(array));
+                        MEMSET_S(array, sizeof(array), '\0', sizeof(array));
                         strncpy (array, (pInput+length), 30);
                         handle = strtoll(array, NULL, 0);
 
@@ -378,7 +392,7 @@ int main ()
                     }
                     else if (NULL != (pInput = strstr (func, pGetName)))
                     {
-                        memset (array, '\0', sizeof(array));
+                        MEMSET_S(array, sizeof(array), '\0', sizeof(array));
 
                         rc = BTRMGR_GetAdapterName(0, array);
                         if (BTRMGR_RESULT_SUCCESS != rc)
@@ -413,7 +427,7 @@ int main ()
                             printf ("<tr>" "<td> Stopping Discovery Failed... </td>" "</tr>" "</table> ");
                         else
                         {
-                            memset (&discoveredDevices, 0, sizeof(discoveredDevices));
+                            MEMSET_S(&discoveredDevices, sizeof(discoveredDevices), 0, sizeof(discoveredDevices));
                             rc = BTRMGR_GetDiscoveredDevices(0, &discoveredDevices);
                             if (BTRMGR_RESULT_SUCCESS != rc)
                             {
@@ -424,7 +438,7 @@ int main ()
                                 int j = 0;
                                 for (; j< discoveredDevices.m_numOfDevices; j++)
                                 {
-                                    memset (array, '\0', sizeof(array));
+                                    MEMSET_S(array, sizeof(array), '\0', sizeof(array));
                                     printf ("<tr>");
                                     printf ("<td> %s </td>", discoveredDevices.m_deviceProperty[j].m_name );
                                     printf ("<td> %s </td>", discoveredDevices.m_deviceProperty[j].m_deviceAddress);
@@ -440,7 +454,7 @@ int main ()
                     else if (NULL != (pInput = strstr (func, pShowAllPaired)))
                     {
                         BTRMGR_PairedDevicesList_t pairedDevices;
-                        memset (&pairedDevices, 0, sizeof(pairedDevices));
+                        MEMSET_S(&pairedDevices, sizeof(pairedDevices), 0, sizeof(pairedDevices));
 
                         rc = BTRMGR_GetPairedDevices(0, &pairedDevices);
                         if (BTRMGR_RESULT_SUCCESS != rc)
@@ -450,7 +464,7 @@ int main ()
                             int j = 0;
                             for (; j< pairedDevices.m_numOfDevices; j++)
                             {
-                                memset (array, '\0', sizeof(array));
+                                MEMSET_S(array, sizeof(array), '\0', sizeof(array));
                                 printf ("<tr>");
                                 printf ("<td> %s </td>", pairedDevices.m_deviceProperty[j].m_name );
                                 sprintf (array, "%llu" , pairedDevices.m_deviceProperty[j].m_deviceHandle);
@@ -467,7 +481,7 @@ int main ()
                         int length = strlen(pStartPlaying);
                         unsigned long long int handle = 0;
 
-                        memset (array, '\0', sizeof(array));
+                        MEMSET_S(array, sizeof(array), '\0', sizeof(array));
                         strncpy (array, (pInput+length), 30);
                         handle = strtoll(array, NULL, 0);
 

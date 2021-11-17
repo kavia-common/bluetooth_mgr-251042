@@ -18,8 +18,8 @@
 ##########################################################################
 SUBDIRS =
 if USE_RPC
-AM_CPPFLAGS = -Wall -Werror -I${top_srcdir}/include -I${top_srcdir}/include/logger -I${top_srcdir}/include/rpc ${RPC_FLAGS} -I$(PKG_CONFIG_SYSROOT_DIR)${includedir}/rdk/iarmbus
-AM_LDFLAGS = -ldbus-1  -lIARMBus -lrdkloggers
+AM_CPPFLAGS = -Wall -Werror -I${top_srcdir}/include -I${top_srcdir}/include/logger -I${top_srcdir}/include/rpc ${RPC_FLAGS} -I$(PKG_CONFIG_SYSROOT_DIR)${includedir}/rdk/iarmbus -I${top_srcdir}/include/safec $(SAFEC_CFLAGS)
+AM_LDFLAGS = -ldbus-1  -lIARMBus -lrdkloggers $(SAFEC_LFLAGS)
 
 lib_LTLIBRARIES = libBTMgr.la
 libBTMgr_la_SOURCES = btmgr_iarm_external_interface.c

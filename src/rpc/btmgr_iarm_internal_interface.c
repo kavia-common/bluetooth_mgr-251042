@@ -24,6 +24,8 @@
 #include "btmgr_iarm_interface.h"
 #include "btrMgr_IarmInternalIfce.h"
 
+#include "safec_lib.h"
+
 
 /* Static Function Prototypes */
 static IARM_Result_t btrMgr_GetNumberOfAdapters (void* arg);
@@ -1959,7 +1961,7 @@ btrMgr_EventCallback (
 
     BTRMGRLOG_INFO ("Entering\n");
 
-    memcpy (&lstEventMessage, &astEventMessage, sizeof(BTRMGR_EventMessage_t));
+    MEMCPY_S(&lstEventMessage,sizeof(BTRMGR_EventMessage_t), &astEventMessage, sizeof(BTRMGR_EventMessage_t));
 
     if (lstEventMessage.m_eventType == BTRMGR_EVENT_DEVICE_OUT_OF_RANGE) {
         BTRMGRLOG_WARN ("Post Device Out of Range event\n");

@@ -46,6 +46,8 @@
 #include "btrMgr_streamOutGst.h"
 #endif
 
+#include "safec_lib.h"
+
 /* Local types */
 typedef struct _stBTRMgrSOHdl {
     stBTRMgrMediaStatus     lstBtrMgrSoStatus;
@@ -920,7 +922,7 @@ btrMgr_SO_GstStatusCb (
         if ((pstBtrMgrSoHdl->fpcBSoStatus) && (bTriggerCb == TRUE)) {
             stBTRMgrMediaStatus lstBtrMgrSoMediaStatus;
 
-            memcpy (&lstBtrMgrSoMediaStatus, &(pstBtrMgrSoHdl->lstBtrMgrSoStatus), sizeof(stBTRMgrMediaStatus));
+            MEMCPY_S(&lstBtrMgrSoMediaStatus,sizeof(lstBtrMgrSoMediaStatus), &(pstBtrMgrSoHdl->lstBtrMgrSoStatus), sizeof(stBTRMgrMediaStatus));
 
             leBtrMgrSoRet = pstBtrMgrSoHdl->fpcBSoStatus(&lstBtrMgrSoMediaStatus, pstBtrMgrSoHdl->pvcBUserData);
             BTRMGRLOG_TRACE("Return Status = %d\n", leBtrMgrSoRet);

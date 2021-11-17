@@ -42,6 +42,7 @@
 
 /* Interface lib Headers */
 #include "btrMgr_logger.h"         //for rdklogger
+#include "safec_lib.h"
 
 /* Local Headers */
 #include "btrMgr_streamInGst.h"
@@ -284,7 +285,7 @@ BTRMgr_SI_GstInit (
         return eBTRMgrSIGstFailure;
     }
 
-    memset((void*)pstBtrMgrSiGst, 0, sizeof(stBTRMgrSIGst));
+    MEMSET_S((void*)pstBtrMgrSiGst, sizeof(stBTRMgrSIGst), 0, sizeof(stBTRMgrSIGst));
 
     gst_init (NULL, NULL);
 
@@ -473,7 +474,7 @@ BTRMgr_SI_GstDeInit (
 #endif
 
 
-    memset((void*)pstBtrMgrSiGst, 0, sizeof(stBTRMgrSIGst));
+    MEMSET_S((void*)pstBtrMgrSiGst, sizeof(stBTRMgrSIGst), 0, sizeof(stBTRMgrSIGst));
     free((void*)pstBtrMgrSiGst);
     pstBtrMgrSiGst = NULL;
 
@@ -726,7 +727,7 @@ BTRMgr_SI_GstSendBuffer (
         gst_buffer_map (gstBuf, &gstBufMap, GST_MAP_WRITE);
 
         //TODO: Repalce memcpy and new_alloc if possible
-        memcpy (gstBufMap.data, pcInBuf, aiInBufSize);
+        MEMCPY_S(gstBufMap.data, aiInBufSize, pcInBuf, aiInBufSize);
 
         //TODO: Arrive at this vale based on Sampling rate, bits per sample, num of Channels and the 
 		// size of the incoming buffer (which represents the num of samples received at this instant)

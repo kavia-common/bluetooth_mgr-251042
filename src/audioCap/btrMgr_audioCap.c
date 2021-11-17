@@ -60,6 +60,8 @@
 int b_rdk_logger_enabled = 0;
 #endif
 
+#include "safec_lib.h"
+
 /* Local Headers */
 #include "btrMgr_Types.h"
 #include "btrMgr_mediaTypes.h"
@@ -259,7 +261,7 @@ btrMgr_AC_acmDataCapture_InTask (
                         pstBtrMgrAcHdl->i32BtrMgrAcmDCSockFd = -1;
                     }
 
-                    memset(&lstBtrMgrIarmAcmArgs, 0, sizeof(iarmbus_acm_arg_t));
+                    MEMSET_S(&lstBtrMgrIarmAcmArgs, sizeof(iarmbus_acm_arg_t), 0, sizeof(iarmbus_acm_arg_t));
                     lstBtrMgrIarmAcmArgs.session_id = pstBtrMgrAcHdl->hBtrMgrIarmAcmHdl;
 
                     if ((leBtrMgIarmAcmRet = IARM_Bus_Call (IARMBUS_AUDIOCAPTUREMGR_NAME,
@@ -391,7 +393,7 @@ BTRMgr_AC_Init (
 #if defined(USE_ACM)
     if ((api8BTRMgrAcType == NULL) ||
         (!strncmp(api8BTRMgrAcType, BTRMGR_AC_TYPE_PRIMARY, strlen(BTRMGR_AC_TYPE_PRIMARY)))) {
-        memset(pstBtrMgrAcHdl->pcBtrMgrAcmSockPath, '\0', MAX_OUTPUT_PATH_LEN);
+        MEMSET_S(pstBtrMgrAcHdl->pcBtrMgrAcmSockPath, MAX_OUTPUT_PATH_LEN, '\0', MAX_OUTPUT_PATH_LEN);
         pstBtrMgrAcHdl->i32BtrMgrAcmDCSockFd = -1;
 
         if(!IARM_Bus_IsConnected(lpcProcessName, &pstBtrMgrAcHdl->i32BtrMgrAcmExternalIARMMode)) {
@@ -405,11 +407,11 @@ BTRMgr_AC_Init (
 
 
         pstBtrMgrAcHdl->hBtrMgrIarmAcmHdl = -1;
-        memset(&pstBtrMgrAcHdl->stBtrMgrAcmDefSettings, 0, sizeof(audio_properties_ifce_t));
-        memset(&pstBtrMgrAcHdl->stBtrMgrAcmCurSettings, 0, sizeof(audio_properties_ifce_t));
+        MEMSET_S(&pstBtrMgrAcHdl->stBtrMgrAcmDefSettings, sizeof(audio_properties_ifce_t), 0, sizeof(audio_properties_ifce_t));
+        MEMSET_S(&pstBtrMgrAcHdl->stBtrMgrAcmCurSettings, sizeof(audio_properties_ifce_t), 0, sizeof(audio_properties_ifce_t));
 
 
-        memset(&lstBtrMgrIarmAcmArgs, 0, sizeof(iarmbus_acm_arg_t));
+        MEMSET_S(&lstBtrMgrIarmAcmArgs, sizeof(iarmbus_acm_arg_t), 0, sizeof(iarmbus_acm_arg_t));
         lstBtrMgrIarmAcmArgs.details.arg_open.source = 0; //primary
         lstBtrMgrIarmAcmArgs.details.arg_open.output_type = REALTIME_SOCKET;
 
@@ -521,7 +523,7 @@ BTRMgr_AC_DeInit (
         }
 
 
-        memset(&lstBtrMgrIarmAcmArgs, 0, sizeof(iarmbus_acm_arg_t));
+        MEMSET_S(&lstBtrMgrIarmAcmArgs, sizeof(iarmbus_acm_arg_t), 0, sizeof(iarmbus_acm_arg_t));
         lstBtrMgrIarmAcmArgs.session_id = pstBtrMgrAcHdl->hBtrMgrIarmAcmHdl;
 
         if ((lstBtrMgrIarmAcmArgs.session_id != 0) &&
@@ -538,8 +540,8 @@ BTRMgr_AC_DeInit (
             leBtrMgrAcRet = eBTRMgrFailure;
         }
 
-        memset(&pstBtrMgrAcHdl->stBtrMgrAcmDefSettings, 0, sizeof(audio_properties_ifce_t));
-        memset(&pstBtrMgrAcHdl->stBtrMgrAcmCurSettings, 0, sizeof(audio_properties_ifce_t));
+        MEMSET_S(&pstBtrMgrAcHdl->stBtrMgrAcmDefSettings, sizeof(audio_properties_ifce_t), 0, sizeof(audio_properties_ifce_t));
+        MEMSET_S(&pstBtrMgrAcHdl->stBtrMgrAcmCurSettings,sizeof(audio_properties_ifce_t), 0, sizeof(audio_properties_ifce_t));
         pstBtrMgrAcHdl->hBtrMgrIarmAcmHdl = -1;
 
 
@@ -549,7 +551,7 @@ BTRMgr_AC_DeInit (
         }
 
         pstBtrMgrAcHdl->i32BtrMgrAcmDCSockFd = -1;
-        memset(pstBtrMgrAcHdl->pcBtrMgrAcmSockPath, '\0', MAX_OUTPUT_PATH_LEN);
+        MEMSET_S(pstBtrMgrAcHdl->pcBtrMgrAcmSockPath, MAX_OUTPUT_PATH_LEN, '\0', MAX_OUTPUT_PATH_LEN);
     }
 #elif defined(USE_AC_RMF)
     else if (((pstBtrMgrAcHdl->pcBTRMgrAcType == NULL) ||
@@ -685,7 +687,7 @@ BTRMgr_AC_GetDefaultSettings (
 #if defined(USE_ACM)
     if ((pstBtrMgrAcHdl->pcBTRMgrAcType == NULL) ||
         (!strncmp(pstBtrMgrAcHdl->pcBTRMgrAcType, BTRMGR_AC_TYPE_PRIMARY, strlen(BTRMGR_AC_TYPE_PRIMARY)))) {
-        memset(&lstBtrMgrIarmAcmArgs, 0, sizeof(iarmbus_acm_arg_t));
+        MEMSET_S(&lstBtrMgrIarmAcmArgs, sizeof(iarmbus_acm_arg_t), 0, sizeof(iarmbus_acm_arg_t));
         lstBtrMgrIarmAcmArgs.session_id = pstBtrMgrAcHdl->hBtrMgrIarmAcmHdl;
 
         if ((leBtrMgIarmAcmRet = IARM_Bus_Call (IARMBUS_AUDIOCAPTUREMGR_NAME,
@@ -703,7 +705,7 @@ BTRMgr_AC_GetDefaultSettings (
 
 
         if (leBtrMgrAcRet == eBTRMgrSuccess) {
-            memcpy(&pstBtrMgrAcHdl->stBtrMgrAcmDefSettings, &lstBtrMgrIarmAcmArgs.details.arg_audio_properties, sizeof(audio_properties_ifce_t));
+            MEMCPY_S(&pstBtrMgrAcHdl->stBtrMgrAcmDefSettings,sizeof(pstBtrMgrAcHdl->stBtrMgrAcmDefSettings), &lstBtrMgrIarmAcmArgs.details.arg_audio_properties, sizeof(audio_properties_ifce_t));
 
             BTRMGRLOG_TRACE ("Default Fifosize = %d\n", (int)pstBtrMgrAcHdl->stBtrMgrAcmDefSettings.fifo_size);
             BTRMGRLOG_TRACE ("Default Threshold= %d\n", (int)pstBtrMgrAcHdl->stBtrMgrAcmDefSettings.threshold);
@@ -968,7 +970,7 @@ BTRMgr_AC_GetCurrentSettings (
 #if defined(USE_ACM)
     if ((pstBtrMgrAcHdl->pcBTRMgrAcType == NULL) ||
         (!strncmp(pstBtrMgrAcHdl->pcBTRMgrAcType, BTRMGR_AC_TYPE_PRIMARY, strlen(BTRMGR_AC_TYPE_PRIMARY)))) {
-        memset(&lstBtrMgrIarmAcmArgs, 0, sizeof(iarmbus_acm_arg_t));
+        MEMSET_S(&lstBtrMgrIarmAcmArgs, sizeof(iarmbus_acm_arg_t), 0, sizeof(iarmbus_acm_arg_t));
         lstBtrMgrIarmAcmArgs.session_id = pstBtrMgrAcHdl->hBtrMgrIarmAcmHdl;
 
         if ((leBtrMgIarmAcmRet = IARM_Bus_Call (IARMBUS_AUDIOCAPTUREMGR_NAME,
@@ -986,7 +988,7 @@ BTRMgr_AC_GetCurrentSettings (
 
 
         if (leBtrMgrAcRet == eBTRMgrSuccess) {
-            memcpy(&pstBtrMgrAcHdl->stBtrMgrAcmCurSettings, &lstBtrMgrIarmAcmArgs.details.arg_audio_properties, sizeof(audio_properties_ifce_t));
+            MEMCPY_S(&pstBtrMgrAcHdl->stBtrMgrAcmCurSettings,sizeof(pstBtrMgrAcHdl->stBtrMgrAcmCurSettings), &lstBtrMgrIarmAcmArgs.details.arg_audio_properties, sizeof(audio_properties_ifce_t));
 
             BTRMGRLOG_DEBUG ("Current Fifosize = %d\n", (int)pstBtrMgrAcHdl->stBtrMgrAcmCurSettings.fifo_size);
             BTRMGRLOG_DEBUG ("Current Threshold= %d\n", (int)pstBtrMgrAcHdl->stBtrMgrAcmCurSettings.threshold);
@@ -1299,7 +1301,7 @@ BTRMgr_AC_Start (
 #if defined(USE_ACM)
     if ((pstBtrMgrAcHdl->pcBTRMgrAcType == NULL) ||
         (!strncmp(pstBtrMgrAcHdl->pcBTRMgrAcType, BTRMGR_AC_TYPE_PRIMARY, strlen(BTRMGR_AC_TYPE_PRIMARY)))) {
-        memset(&lstBtrMgrIarmAcmArgs, 0, sizeof(iarmbus_acm_arg_t));
+        MEMSET_S(&lstBtrMgrIarmAcmArgs, sizeof(iarmbus_acm_arg_t), 0, sizeof(iarmbus_acm_arg_t));
         lstBtrMgrIarmAcmArgs.session_id = pstBtrMgrAcHdl->hBtrMgrIarmAcmHdl;
 
 
@@ -1392,7 +1394,7 @@ BTRMgr_AC_Start (
   #endif
         //TODO: Bad hack above, need to modify before taking it to stable2
 
-        memcpy(&lstBtrMgrIarmAcmArgs.details.arg_audio_properties, pstBtrMgrAcHdl->pstBtrMgrAcmSettings, sizeof(audio_properties_ifce_t));
+        MEMCPY_S(&lstBtrMgrIarmAcmArgs.details.arg_audio_properties,sizeof(lstBtrMgrIarmAcmArgs.details.arg_audio_properties),pstBtrMgrAcHdl->pstBtrMgrAcmSettings, sizeof(audio_properties_ifce_t));
 
         if ((leBtrMgIarmAcmRet = IARM_Bus_Call (IARMBUS_AUDIOCAPTUREMGR_NAME,
                                                 IARMBUS_AUDIOCAPTUREMGR_SET_AUDIO_PROPERTIES,
@@ -1409,7 +1411,7 @@ BTRMgr_AC_Start (
 
 
 
-        memset(&lstBtrMgrIarmAcmArgs, 0, sizeof(iarmbus_acm_arg_t));
+        MEMSET_S(&lstBtrMgrIarmAcmArgs, sizeof(iarmbus_acm_arg_t), 0, sizeof(iarmbus_acm_arg_t));
         lstBtrMgrIarmAcmArgs.session_id = pstBtrMgrAcHdl->hBtrMgrIarmAcmHdl;
 
         if ((leBtrMgIarmAcmRet = IARM_Bus_Call (IARMBUS_AUDIOCAPTUREMGR_NAME,
@@ -1432,7 +1434,7 @@ BTRMgr_AC_Start (
         BTRMGRLOG_DEBUG ("IARMBUS_AUDIOCAPTUREMGR_GET_OUTPUT_PROPS : pcBtrMgrAcmSockPath = %s\n", pstBtrMgrAcHdl->pcBtrMgrAcmSockPath);
 
 
-        memset(&lstBtrMgrIarmAcmArgs, 0, sizeof(iarmbus_acm_arg_t));
+        MEMSET_S(&lstBtrMgrIarmAcmArgs, sizeof(iarmbus_acm_arg_t), 0, sizeof(iarmbus_acm_arg_t));
         lstBtrMgrIarmAcmArgs.session_id = pstBtrMgrAcHdl->hBtrMgrIarmAcmHdl;
 
         if ((leBtrMgIarmAcmRet = IARM_Bus_Call (IARMBUS_AUDIOCAPTUREMGR_NAME,
@@ -1617,7 +1619,7 @@ btrMgr_AC_rmfStatusChangeCb (
         RMF_AudioCapture_Status*   pstBtrMgrRmfAcStatus = &pstBtrMgrAcHdl->stBtrMgrRmfAcStatus;
 
         BTRMGRLOG_WARN("Status Changed\n");
-        memset(&lstBtrMgrRmfAcStatus, 0, sizeof(RMF_AudioCapture_Status));
+        MEMSET_S(&lstBtrMgrRmfAcStatus, sizeof(RMF_AudioCapture_Status),  0, sizeof(RMF_AudioCapture_Status));
         RMF_AudioCapture_GetStatus(pstBtrMgrAcHdl->hBTRMgrRmfAcHdl, &lstBtrMgrRmfAcStatus);
 
         if (pstBtrMgrRmfAcStatus->started != lstBtrMgrRmfAcStatus.started) {
@@ -1755,7 +1757,7 @@ btrMgr_AC_rmfStatusChangeCb (
                 pstBtrMgrAcMediaStatus->ui8Volume       = 0;
             }
 
-            memcpy (&lstBtrMgrAcMediaStatus, pstBtrMgrAcMediaStatus, sizeof(stBTRMgrMediaStatus));
+            MEMCPY_S(&lstBtrMgrAcMediaStatus,sizeof(lstBtrMgrAcMediaStatus), pstBtrMgrAcMediaStatus, sizeof(stBTRMgrMediaStatus));
 
             if (pstBtrMgrAcHdl->fpcBBtrMgrAcStatus) {
                 if (pstBtrMgrAcHdl->fpcBBtrMgrAcStatus(&lstBtrMgrAcMediaStatus, pstBtrMgrAcHdl->vpBtrMgrAcStatusUserData) != eBTRMgrSuccess) {

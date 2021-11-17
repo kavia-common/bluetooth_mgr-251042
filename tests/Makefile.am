@@ -20,7 +20,7 @@ SUBDIRS = streamInOut
 INCLUDE_FILES =
 
 
-AM_CPPFLAGS = -Wall -Werror -I${top_srcdir}/src/main -I${top_srcdir}/include ${RPC_FLAGS} -I$(PKG_CONFIG_SYSROOT_DIR)${includedir}/rdk/iarmbus -I$(PKG_CONFIG_SYSROOT_DIR)${includedir}/wdmp-c -I$(PKG_CONFIG_SYSROOT_DIR)${includedir}
+AM_CPPFLAGS = -Wall -Werror -I${top_srcdir}/src/main -I${top_srcdir}/include -I${top_srcdir}/include/safec ${RPC_FLAGS} $(SAFEC_CFLAGS) -I$(PKG_CONFIG_SYSROOT_DIR)${includedir}/rdk/iarmbus -I$(PKG_CONFIG_SYSROOT_DIR)${includedir}/wdmp-c -I$(PKG_CONFIG_SYSROOT_DIR)${includedir}
 
 bin_PROGRAMS = btrMgrTest
 #bin_PROGRAMS += btrMgrHTMLControl
@@ -33,7 +33,7 @@ AM_CPPFLAGS += $(PI_BUILD_FLAG)
 endif
 
 if USE_RPC
-AM_LDFLAGS = -ldbus-1  -lIARMBus -lrfcapi
+AM_LDFLAGS = -ldbus-1  -lIARMBus -lrfcapi $(SAFEC_LFLAGS)
 btrMgrTest_LDADD     = $(top_builddir)/src/rpc/libBTMgr.la
 #btrMgrHTMLControl_LDADD = $(top_builddir)/src/rpc/libBTMgr.la
 else

@@ -25,6 +25,7 @@
 #include "btrMgr_logger.h"
 #include "btmgr_iarm_interface.h"
 
+#include "safec_lib.h"
 
 static unsigned char isBTRMGR_Inited = 0;
 static unsigned char isBTRMGR_Iarm_Inited = 0;
@@ -331,7 +332,7 @@ BTRMGR_Result_t BTRMGR_LE_StartAdvertisement(unsigned char aui8AdapterIdx, BTRMG
     BTRMGR_IARMAdvtInfo_t lstAdvtInfo;
 
     lstAdvtInfo.m_adapterIndex = aui8AdapterIdx;
-    memcpy(&lstAdvtInfo.m_CustAdvt, pstBTMGR_LeCustomAdvt, sizeof(BTRMGR_LeCustomAdvertisement_t));
+    MEMCPY_S(&lstAdvtInfo.m_CustAdvt,sizeof(lstAdvtInfo.m_CustAdvt), pstBTMGR_LeCustomAdvt, sizeof(BTRMGR_LeCustomAdvertisement_t));
 
     retCode = IARM_Bus_Call_with_IPCTimeout(IARM_BUS_BTRMGR_NAME, BTRMGR_IARM_METHOD_LE_START_ADVERTISEMENT, (void *)&lstAdvtInfo, sizeof(BTRMGR_IARMAdvtInfo_t), BTRMGR_IARM_METHOD_CALL_TIMEOUT_DEFAULT_MS);
     if (IARM_RESULT_SUCCESS == retCode) 
@@ -544,7 +545,7 @@ BTRMGR_SetLimitBeaconDetection (
         return rc;
     }
 
-    memset (&beaconDetection, 0, sizeof(BTRMGR_IARMBeaconDetection_t));
+    MEMSET_S(&beaconDetection, sizeof(BTRMGR_IARMBeaconDetection_t), 0, sizeof(BTRMGR_IARMBeaconDetection_t));
     beaconDetection.m_adapterIndex = index_of_adapter;
     beaconDetection.m_limitBeaconDetection = limited;
 
@@ -609,7 +610,7 @@ BTRMGR_GetAdapterName (
 
 
     adapterSetting.m_adapterIndex = index_of_adapter;
-    memset (adapterSetting.m_name, '\0', sizeof (adapterSetting.m_name));
+    MEMSET_S(adapterSetting.m_name, sizeof (adapterSetting.m_name), '\0', sizeof (adapterSetting.m_name));
 
     retCode = IARM_Bus_Call_with_IPCTimeout(IARM_BUS_BTRMGR_NAME, BTRMGR_IARM_METHOD_GET_ADAPTER_NAME, (void *)&adapterSetting, sizeof(adapterSetting), BTRMGR_IARM_METHOD_CALL_TIMEOUT_DEFAULT_MS);
     if (IARM_RESULT_SUCCESS == retCode) {
@@ -825,7 +826,7 @@ BTRMGR_GetDiscoveryStatus (
     IARM_Result_t retCode = IARM_RESULT_SUCCESS;
     BTRMGR_IARMDiscoveryStatus_t discoveryStatus;
 
-    memset (&discoveryStatus, 0, sizeof(BTRMGR_IARMDiscoveryStatus_t));
+    MEMSET_S(&discoveryStatus, sizeof(BTRMGR_IARMDiscoveryStatus_t), 0, sizeof(BTRMGR_IARMDiscoveryStatus_t));
     discoveryStatus.m_adapterIndex = aui8AdapterIdx;
 
     retCode = IARM_Bus_Call_with_IPCTimeout(IARM_BUS_BTRMGR_NAME, BTRMGR_IARM_METHOD_GET_DISCOVERY_STATUS, (void *)&discoveryStatus, sizeof(discoveryStatus), BTRMGR_IARM_METHOD_CALL_TIMEOUT_DEFAULT_MS);
@@ -859,12 +860,12 @@ BTRMGR_GetDiscoveredDevices (
     }
 
 
-    memset (&discoveredDevices, 0, sizeof(discoveredDevices));
+    MEMSET_S(&discoveredDevices, sizeof(discoveredDevices), 0, sizeof(discoveredDevices));
     discoveredDevices.m_adapterIndex = index_of_adapter;
 
     retCode = IARM_Bus_Call_with_IPCTimeout(IARM_BUS_BTRMGR_NAME, BTRMGR_IARM_METHOD_GET_DISCOVERED_DEVICES, (void *)&discoveredDevices, sizeof(discoveredDevices), BTRMGR_IARM_METHOD_CALL_TIMEOUT_DEFAULT_MS);
     if (IARM_RESULT_SUCCESS == retCode) {
-        memcpy (pDiscoveredDevices, &discoveredDevices.m_devices, sizeof(BTRMGR_DiscoveredDevicesList_t));
+        MEMCPY_S(pDiscoveredDevices,sizeof(BTRMGR_DiscoveredDevicesList_t), &discoveredDevices.m_devices, sizeof(BTRMGR_DiscoveredDevicesList_t));
         BTRMGRLOG_INFO ("Success\n");
     }
     else {
@@ -891,7 +892,7 @@ BTRMGR_PairDevice (
     }
 
 
-    memset (&newDevice, 0, sizeof(newDevice));
+    MEMSET_S(&newDevice, sizeof(newDevice), 0, sizeof(newDevice));
     newDevice.m_adapterIndex = index_of_adapter;
     newDevice.m_deviceHandle = handle;
 
@@ -923,7 +924,7 @@ BTRMGR_UnpairDevice (
     }
 
 
-    memset (&removeDevice, 0, sizeof(removeDevice));
+    MEMSET_S(&removeDevice, sizeof(removeDevice), 0, sizeof(removeDevice));
     removeDevice.m_adapterIndex = index_of_adapter;
     removeDevice.m_deviceHandle = handle;
 
@@ -955,12 +956,12 @@ BTRMGR_GetPairedDevices (
     }
 
 
-    memset (&pairedDevices, 0, sizeof(pairedDevices));
+    MEMSET_S(&pairedDevices, sizeof(pairedDevices), 0, sizeof(pairedDevices));
     pairedDevices.m_adapterIndex = index_of_adapter;
 
     retCode = IARM_Bus_Call_with_IPCTimeout(IARM_BUS_BTRMGR_NAME, BTRMGR_IARM_METHOD_GET_PAIRED_DEVICES, (void *)&pairedDevices, sizeof(pairedDevices), BTRMGR_IARM_METHOD_CALL_TIMEOUT_DEFAULT_MS);
     if (IARM_RESULT_SUCCESS == retCode) {
-        memcpy (pPairedDevices, &pairedDevices.m_devices, sizeof(BTRMGR_PairedDevicesList_t));
+        MEMCPY_S(pPairedDevices,sizeof(BTRMGR_PairedDevicesList_t), &pairedDevices.m_devices, sizeof(BTRMGR_PairedDevicesList_t));
         BTRMGRLOG_INFO ("Success\n");
     }
     else {
@@ -1052,12 +1053,12 @@ BTRMGR_GetConnectedDevices (
     }
 
 
-    memset (&connectedDevices, 0, sizeof(connectedDevices));
+    MEMSET_S(&connectedDevices, sizeof(connectedDevices), 0, sizeof(connectedDevices));
     connectedDevices.m_adapterIndex = index_of_adapter;
 
     retCode = IARM_Bus_Call_with_IPCTimeout(IARM_BUS_BTRMGR_NAME, BTRMGR_IARM_METHOD_GET_CONNECTED_DEVICES, (void *)&connectedDevices, sizeof(connectedDevices), BTRMGR_IARM_METHOD_CALL_TIMEOUT_DEFAULT_MS);
     if (IARM_RESULT_SUCCESS == retCode) {
-        memcpy (pConnectedDevices, &connectedDevices.m_devices, sizeof(BTRMGR_ConnectedDevicesList_t));
+        MEMCPY_S(pConnectedDevices,sizeof(BTRMGR_ConnectedDevicesList_t), &connectedDevices.m_devices, sizeof(BTRMGR_ConnectedDevicesList_t));
         BTRMGRLOG_INFO ("Success\n");
     }
     else {
@@ -1090,7 +1091,7 @@ BTRMGR_GetDeviceProperties (
 
     retCode = IARM_Bus_Call_with_IPCTimeout(IARM_BUS_BTRMGR_NAME, BTRMGR_IARM_METHOD_GET_DEVICE_PROPERTIES, (void *)&deviceProperty, sizeof(deviceProperty), BTRMGR_IARM_METHOD_CALL_TIMEOUT_DEFAULT_MS);
     if (IARM_RESULT_SUCCESS == retCode) {
-        memcpy (pDeviceProperty, &deviceProperty.m_deviceProperty, sizeof(BTRMGR_DevicesProperty_t));
+        MEMCPY_S(pDeviceProperty,sizeof(BTRMGR_DevicesProperty_t), &deviceProperty.m_deviceProperty, sizeof(BTRMGR_DevicesProperty_t));
         BTRMGRLOG_INFO ("Success\n");
     }
     else {
@@ -1342,7 +1343,7 @@ BTRMGR_SetEventResponse (
     }
 
     lstBtrMgrIArmEvtResp.m_adapterIndex = index_of_adapter;
-    memcpy(&lstBtrMgrIArmEvtResp.m_stBTRMgrEvtRsp, apstBTRMgrEvtRsp, sizeof(BTRMGR_EventResponse_t));
+    MEMCPY_S(&lstBtrMgrIArmEvtResp.m_stBTRMgrEvtRsp,sizeof(lstBtrMgrIArmEvtResp.m_stBTRMgrEvtRsp), apstBTRMgrEvtRsp, sizeof(BTRMGR_EventResponse_t));
 
     retCode = IARM_Bus_Call_with_IPCTimeout(IARM_BUS_BTRMGR_NAME, BTRMGR_IARM_METHOD_SET_EVENT_RESPONSE, (void *)&lstBtrMgrIArmEvtResp, sizeof(lstBtrMgrIArmEvtResp), BTRMGR_IARM_METHOD_CALL_TIMEOUT_DEFAULT_MS);
     if (IARM_RESULT_SUCCESS == retCode) {
@@ -1373,7 +1374,7 @@ BTRMGR_MediaControl (
         return rc;
     }
 
-    memset (&mediaProperty, 0, sizeof(BTRMGR_IARMMediaProperty_t));
+    MEMSET_S(&mediaProperty, sizeof(BTRMGR_IARMMediaProperty_t), 0, sizeof(BTRMGR_IARMMediaProperty_t));
     mediaProperty.m_adapterIndex    = index_of_adapter;
     mediaProperty.m_deviceHandle    = handle;
     mediaProperty.m_mediaControlCmd = mediaCtrlCmd;
@@ -1410,7 +1411,7 @@ BTRMGR_GetDeviceVolumeMute (
         return rc;
     }
 
-    memset (&devvolmut, 0, sizeof(BTRMGR_IARMDeviceVolumeMute_t));
+    MEMSET_S(&devvolmut, sizeof(BTRMGR_IARMDeviceVolumeMute_t), 0, sizeof(BTRMGR_IARMDeviceVolumeMute_t));
     devvolmut.m_adapterIndex    = aui8AdapterIdx;
     devvolmut.m_deviceHandle    = ahBTRMgrDevHdl;
     devvolmut.m_deviceOpType    = deviceOpType;
@@ -1450,7 +1451,7 @@ BTRMGR_SetDeviceVolumeMute (
         return rc;
     }
 
-    memset (&devvolmut, 0, sizeof(BTRMGR_IARMDeviceVolumeMute_t));
+    MEMSET_S(&devvolmut, sizeof(BTRMGR_IARMDeviceVolumeMute_t), 0, sizeof(BTRMGR_IARMDeviceVolumeMute_t));
     devvolmut.m_adapterIndex    = aui8AdapterIdx;
     devvolmut.m_deviceHandle    = ahBTRMgrDevHdl;
     devvolmut.m_deviceOpType    = deviceOpType;
@@ -1486,14 +1487,14 @@ BTRMGR_GetMediaTrackInfo (
         return rc;
     }
 
-    memset (&mediaProperty, 0, sizeof(BTRMGR_IARMMediaProperty_t));
+    MEMSET_S(&mediaProperty, sizeof(BTRMGR_IARMMediaProperty_t), 0, sizeof(BTRMGR_IARMMediaProperty_t));
     mediaProperty.m_adapterIndex    = index_of_adapter;
     mediaProperty.m_deviceHandle    = handle;
 
     retCode = IARM_Bus_Call_with_IPCTimeout(IARM_BUS_BTRMGR_NAME, BTRMGR_IARM_METHOD_GET_MEDIA_TRACK_INFO, (void*)&mediaProperty, sizeof(BTRMGR_IARMMediaProperty_t), BTRMGR_IARM_METHOD_CALL_TIMEOUT_DEFAULT_MS);
 
     if (IARM_RESULT_SUCCESS == retCode) {
-        memcpy (mediaTrackInfo, &mediaProperty.m_mediaTrackInfo, sizeof(BTRMGR_MediaTrackInfo_t));
+        MEMCPY_S(mediaTrackInfo,sizeof(BTRMGR_MediaTrackInfo_t), &mediaProperty.m_mediaTrackInfo, sizeof(BTRMGR_MediaTrackInfo_t));
         BTRMGRLOG_INFO ("Success\n");
     }
     else {
@@ -1521,7 +1522,7 @@ BTRMGR_GetMediaElementTrackInfo (
         return rc;
     }
 
-    memset (&mediaProperty, 0, sizeof(BTRMGR_IARMMediaProperty_t));
+    MEMSET_S(&mediaProperty, sizeof(BTRMGR_IARMMediaProperty_t), 0, sizeof(BTRMGR_IARMMediaProperty_t));
     mediaProperty.m_adapterIndex    = index_of_adapter;
     mediaProperty.m_deviceHandle    = handle;
     mediaProperty.m_mediaElementHandle   = mediaElementHandle;
@@ -1529,7 +1530,7 @@ BTRMGR_GetMediaElementTrackInfo (
     retCode = IARM_Bus_Call_with_IPCTimeout(IARM_BUS_BTRMGR_NAME, BTRMGR_IARM_METHOD_GET_MEDIA_ELEMENT_TRACK_INFO, (void*)&mediaProperty, sizeof(BTRMGR_IARMMediaProperty_t), BTRMGR_IARM_METHOD_CALL_TIMEOUT_DEFAULT_MS);
 
     if (IARM_RESULT_SUCCESS == retCode) {
-        memcpy (mediaTrackInfo, &mediaProperty.m_mediaTrackInfo, sizeof(BTRMGR_MediaTrackInfo_t));
+        MEMCPY_S(mediaTrackInfo,sizeof(BTRMGR_MediaTrackInfo_t), &mediaProperty.m_mediaTrackInfo, sizeof(BTRMGR_MediaTrackInfo_t));
         BTRMGRLOG_INFO ("Success\n");
     }
     else {
@@ -1556,14 +1557,14 @@ BTRMGR_GetMediaCurrentPosition (
         return rc;
     }
 
-    memset (&mediaProperty, 0, sizeof(BTRMGR_IARMMediaProperty_t));
+    MEMSET_S(&mediaProperty, sizeof(BTRMGR_IARMMediaProperty_t), 0, sizeof(BTRMGR_IARMMediaProperty_t));
     mediaProperty.m_adapterIndex         = index_of_adapter;
     mediaProperty.m_deviceHandle         = handle;
 
     retCode = IARM_Bus_Call_with_IPCTimeout(IARM_BUS_BTRMGR_NAME, BTRMGR_IARM_METHOD_GET_MEDIA_CURRENT_POSITION, (void*)&mediaProperty, sizeof(BTRMGR_IARMMediaProperty_t), BTRMGR_IARM_METHOD_CALL_TIMEOUT_DEFAULT_MS);
 
     if (IARM_RESULT_SUCCESS == retCode) {
-        memcpy (mediaPositionInfo, &mediaProperty.m_mediaPositionInfo, sizeof(BTRMGR_MediaPositionInfo_t));
+        MEMCPY_S(mediaPositionInfo,sizeof(BTRMGR_MediaPositionInfo_t), &mediaProperty.m_mediaPositionInfo, sizeof(BTRMGR_MediaPositionInfo_t));
         BTRMGRLOG_INFO ("Success\n");
     }
     else {
@@ -1592,7 +1593,7 @@ BTRMGR_SetMediaElementActive (
         return rc;
     }
 
-    memset (&mediaElementList, 0, sizeof(BTRMGR_IARMMediaElementListInfo_t));
+    MEMSET_S(&mediaElementList, sizeof(BTRMGR_IARMMediaElementListInfo_t), 0, sizeof(BTRMGR_IARMMediaElementListInfo_t));
     mediaElementList.m_adapterIndex         = index_of_adapter;
     mediaElementList.m_deviceHandle         = deviceHandle;
     mediaElementList.m_mediaElementHandle   = mediaElementHandle;
@@ -1622,7 +1623,7 @@ BTRMGR_GetMediaElementList (
     unsigned char                  mediaElementListDepth,
     BTRMGR_MediaElementType_t      mediaElementType,
     BTRMGR_MediaElementListInfo_t* mediaElementListInfo
-) { 
+) {
     BTRMGR_Result_t rc = BTRMGR_RESULT_SUCCESS;
     IARM_Result_t retCode = IARM_RESULT_SUCCESS;
     BTRMGR_IARMMediaElementListInfo_t   mediaElementList;
@@ -1633,7 +1634,7 @@ BTRMGR_GetMediaElementList (
         return rc;
     }
 
-    memset (&mediaElementList, 0, sizeof(BTRMGR_IARMMediaElementListInfo_t));
+    MEMSET_S(&mediaElementList, sizeof(BTRMGR_IARMMediaElementListInfo_t), 0, sizeof(BTRMGR_IARMMediaElementListInfo_t));
     mediaElementList.m_adapterIndex         = index_of_adapter;
     mediaElementList.m_deviceHandle         = deviceHandle;
     mediaElementList.m_mediaElementHandle   = mediaElementHandle;
@@ -1646,7 +1647,7 @@ BTRMGR_GetMediaElementList (
 
     if (IARM_RESULT_SUCCESS == retCode) {
         BTRMGRLOG_INFO ("Success\n");
-        memcpy (mediaElementListInfo, &mediaElementList.m_mediaTrackListInfo, sizeof(BTRMGR_MediaElementListInfo_t));
+        MEMCPY_S(mediaElementListInfo,sizeof(BTRMGR_MediaElementListInfo_t), &mediaElementList.m_mediaTrackListInfo, sizeof(BTRMGR_MediaElementListInfo_t));
     }
     else {
         rc = BTRMGR_RESULT_GENERIC_FAILURE;
@@ -1675,7 +1676,7 @@ BTRMGR_SelectMediaElement (
         return rc;
     }
 
-    memset (&mediaElementList, 0, sizeof(BTRMGR_IARMMediaElementListInfo_t));
+    MEMSET_S(&mediaElementList, sizeof(BTRMGR_IARMMediaElementListInfo_t), 0, sizeof(BTRMGR_IARMMediaElementListInfo_t));
     mediaElementList.m_adapterIndex         = index_of_adapter;
     mediaElementList.m_deviceHandle         = deviceHandle;
     mediaElementList.m_mediaElementHandle   = mediaElementHandle;
@@ -1705,7 +1706,6 @@ BTRMGR_GetLeProperty (
     BTRMGR_LeProperty_t          aenLeProperty,
     void*                        apBtrPropValue
 ) {
-
     BTRMGR_Result_t rc = BTRMGR_RESULT_SUCCESS;
     IARM_Result_t retCode = IARM_RESULT_SUCCESS;
     BTRMGR_IARMLeProperty_t leProperty;
@@ -1716,7 +1716,7 @@ BTRMGR_GetLeProperty (
         return rc;
     }
     
-    memset (&leProperty, 0, sizeof(BTRMGR_IARMLeProperty_t));
+    MEMSET_S(&leProperty, sizeof(BTRMGR_IARMLeProperty_t), 0, sizeof(BTRMGR_IARMLeProperty_t));
     leProperty.m_adapterIndex = index_of_adapter;
     leProperty.m_deviceHandle = handle;
     leProperty.m_enLeProperty = aenLeProperty;
@@ -1727,19 +1727,19 @@ BTRMGR_GetLeProperty (
     if (IARM_RESULT_SUCCESS == retCode) {
         switch (aenLeProperty) {
         case BTRMGR_LE_PROP_UUID:
-            memcpy (apBtrPropValue, &leProperty.m_uuidList, sizeof(leProperty.m_uuidList));
+            MEMCPY_S(apBtrPropValue,sizeof(leProperty.m_uuidList), &leProperty.m_uuidList, sizeof(leProperty.m_uuidList));
             break;
         case BTRMGR_LE_PROP_DEVICE:
-            memcpy (apBtrPropValue, &leProperty.m_devicePath, sizeof(leProperty.m_devicePath)-1);
+            MEMCPY_S(apBtrPropValue, sizeof(leProperty.m_devicePath), &leProperty.m_devicePath, sizeof(leProperty.m_devicePath)-1);
             break;
         case BTRMGR_LE_PROP_SERVICE:
-            memcpy (apBtrPropValue, &leProperty.m_servicePath, sizeof(leProperty.m_servicePath)-1);
+            MEMCPY_S(apBtrPropValue, sizeof(leProperty.m_servicePath), &leProperty.m_servicePath, sizeof(leProperty.m_servicePath)-1);
             break;
         case BTRMGR_LE_PROP_CHAR:
-            memcpy (apBtrPropValue, &leProperty.m_characteristicPath, sizeof(leProperty.m_characteristicPath)-1);
+            MEMCPY_S(apBtrPropValue, sizeof(leProperty.m_characteristicPath), &leProperty.m_characteristicPath, sizeof(leProperty.m_characteristicPath)-1);
             break;
         case BTRMGR_LE_PROP_VALUE:
-            memcpy (apBtrPropValue, &leProperty.m_value,  sizeof(leProperty.m_value)-1);
+            MEMCPY_S(apBtrPropValue, sizeof(leProperty.m_value), &leProperty.m_value,  sizeof(leProperty.m_value)-1);
             break;
         case BTRMGR_LE_PROP_PRIMARY:
             *(unsigned char*)apBtrPropValue = leProperty.m_primary;
@@ -1748,7 +1748,7 @@ BTRMGR_GetLeProperty (
             *(unsigned char*)apBtrPropValue = leProperty.m_notifying;
             break;
         case BTRMGR_LE_PROP_FLAGS:
-            memcpy (apBtrPropValue, &leProperty.m_flags, sizeof(leProperty.m_flags));
+            MEMCPY_S(apBtrPropValue, sizeof(leProperty.m_flags), &leProperty.m_flags, sizeof(leProperty.m_flags));
         default:
             break;
         }
@@ -1782,7 +1782,7 @@ BTRMGR_PerformLeOp (
         return rc;
     }
 
-    memset (&leOp, 0, sizeof(BTRMGR_IARMLeOp_t));
+    MEMSET_S(&leOp, sizeof(BTRMGR_IARMLeOp_t), 0, sizeof(BTRMGR_IARMLeOp_t));
     leOp.m_adapterIndex = index_of_adapter;
     leOp.m_deviceHandle = handle;
     leOp.m_leOpType     = aLeOpType;
@@ -1793,7 +1793,7 @@ BTRMGR_PerformLeOp (
     
     if (IARM_RESULT_SUCCESS == retCode) {
         if (BTRMGR_LE_OP_READ_VALUE == aLeOpType) {
-            memcpy(rOpResult, leOp.m_opRes, BTRMGR_MAX_STR_LEN - 1);
+            MEMCPY_S(rOpResult,BTRMGR_MAX_STR_LEN, leOp.m_opRes, BTRMGR_MAX_STR_LEN - 1);
         }
         BTRMGRLOG_INFO ("Success\n");
     }
@@ -1821,7 +1821,7 @@ BTRMGR_SetAudioInServiceState (
         return rc;
     }
 
-    memset (&audioInServiceState, 0, sizeof(BTRMGR_IARMAudioInServiceState_t));
+    MEMSET_S(&audioInServiceState, sizeof(BTRMGR_IARMAudioInServiceState_t), 0, sizeof(BTRMGR_IARMAudioInServiceState_t));
     audioInServiceState.m_adapterIndex = index_of_adapter;
     audioInServiceState.m_serviceState = aui8ServiceState;
 
@@ -1853,7 +1853,7 @@ BTRMGR_SetHidGamePadServiceState (
         return rc;
     }
 
-    memset (&hidGamePadServiceState, 0, sizeof(BTRMGR_IARMHidGamePadServiceState_t));
+    MEMSET_S(&hidGamePadServiceState, sizeof(BTRMGR_IARMHidGamePadServiceState_t), 0, sizeof(BTRMGR_IARMHidGamePadServiceState_t));
     hidGamePadServiceState.m_adapterIndex = index_of_adapter;
     hidGamePadServiceState.m_serviceState = aui8ServiceState;
 
@@ -1881,7 +1881,7 @@ BTRMGR_SysDiagInfo(
     IARM_Result_t retCode = IARM_RESULT_SUCCESS;
     BTRMGR_IARMDiagInfo_t lDiagInfo;
 
-    memset(&lDiagInfo, 0, sizeof(BTRMGR_IARMDiagInfo_t));
+    MEMSET_S(&lDiagInfo, sizeof(BTRMGR_IARMDiagInfo_t), 0, sizeof(BTRMGR_IARMDiagInfo_t));
 
     if (BTRMGR_ADAPTER_COUNT_MAX < aui8AdapterIdx) {
         lenBtrMgrResult = BTRMGR_RESULT_INVALID_INPUT;
@@ -1925,7 +1925,7 @@ BTRMGR_ConnectToWifi(
     IARM_Result_t retCode = IARM_RESULT_SUCCESS;
     BTRMGR_IARMWifiConnectInfo_t lWifiInfo;
 
-    memset(&lWifiInfo, 0, sizeof(BTRMGR_IARMWifiConnectInfo_t));
+    MEMSET_S(&lWifiInfo, sizeof(BTRMGR_IARMWifiConnectInfo_t), 0, sizeof(BTRMGR_IARMWifiConnectInfo_t));
 
     if (BTRMGR_ADAPTER_COUNT_MAX < aui8AdapterIdx) {
         lenBtrMgrResult = BTRMGR_RESULT_INVALID_INPUT;
@@ -2054,7 +2054,7 @@ btrMgrdeviceCallback (
             (BTRMGR_IARM_EVENT_DEVICE_MEDIA_STATUS                  == eventId) ||
             (BTRMGR_IARM_EVENT_DEVICE_FOUND                         == eventId) ){
 
-            memcpy (&newEvent, pReceivedEvent, sizeof(BTRMGR_EventMessage_t));
+            MEMCPY_S(&newEvent,sizeof(BTRMGR_EventMessage_t), pReceivedEvent, sizeof(BTRMGR_EventMessage_t));
 
 
             if (BTRMGR_IARM_EVENT_DEVICE_FOUND == eventId) {
@@ -2122,7 +2122,7 @@ btrMgrMediaCallback (
             (BTRMGR_IARM_EVENT_MEDIA_TRACKLIST_INFO             == eventId) ||
             (BTRMGR_IARM_EVENT_MEDIA_PLAYER_MUTE                == eventId) ||
             (BTRMGR_IARM_EVENT_MEDIA_PLAYER_UNMUTE              == eventId) ){
-            memcpy (&newEvent, pReceivedEvent, sizeof(BTRMGR_EventMessage_t));
+            MEMCPY_S(&newEvent,sizeof(BTRMGR_EventMessage_t), pReceivedEvent, sizeof(BTRMGR_EventMessage_t));
 
             if (m_eventCallbackFunction)
                 m_eventCallbackFunction (newEvent);

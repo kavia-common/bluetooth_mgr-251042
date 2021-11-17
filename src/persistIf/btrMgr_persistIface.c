@@ -42,6 +42,8 @@
 #include "btrMgr_Types.h"
 #include "btrMgr_persistIface.h"
 
+#include "safec_lib.h"
+
 
 #define BTRMGR_PI_DEVID_LEN     17
 #define BTRMGR_PI_VOL_LEN       4
@@ -134,7 +136,7 @@ BTRMgr_PI_Init (
         return eBTRMgrFailure;
     }
 
-    memset(piHandle->piData.limitBeaconDetection, '\0', BTRMGR_NAME_LEN_MAX);
+    MEMSET_S(piHandle->piData.limitBeaconDetection, BTRMGR_NAME_LEN_MAX, '\0', BTRMGR_NAME_LEN_MAX);
 
     *hBTRMgrPiHdl = (tBTRMgrPIHdl) piHandle;
     return eBTRMgrSuccess;
@@ -187,7 +189,7 @@ BTRMgr_PI_GetLEBeaconLimitingStatus (
         return eBTRMgrFailure;
     }
 
-    strcpy(persistentData->limitBeaconDetection ,limitDetection->valuestring);
+    STRCPY_S(persistentData->limitBeaconDetection ,sizeof(persistentData->limitBeaconDetection),limitDetection->valuestring);
     return eBTRMgrSuccess;
 }
 
@@ -219,6 +221,9 @@ BTRMgr_PI_SetLEBeaconLimitingStatus (
         writeToPersistentFile(BTRMGR_PERSISTENT_DATA_PATH, btData);
     }
     else if (strcmp(limitDetection->valuestring, persistentData->limitBeaconDetection)) { // Only if Beacon change write persistent memory
+
+        /* cJSON_String char *valuestring; This is a pointer */
+        // TODO: STRCPY_S(limitDetection->valuestring,sizeof(limitDetection->valuestring), persistentData->limitBeaconDetection); 
         strcpy(limitDetection->valuestring, persistentData->limitBeaconDetection);
         writeToPersistentFile(BTRMGR_PERSISTENT_DATA_PATH, btData);
     }
@@ -264,7 +269,7 @@ BTRMgr_PI_SetVolume (
     BTRMGR_Volume_PersistentData_t*    persistentData
 ) {
     char *persistent_file_content = NULL;
-
+    errno_t rc = -1;
     persistent_file_content = readPersistentFile(BTRMGR_PERSISTENT_DATA_PATH);
     if(persistent_file_content == NULL) {
         // Seems like file is empty
@@ -282,14 +287,20 @@ BTRMgr_PI_SetVolume (
     /*Adding value of volume */
     BTRMGRLOG_INFO ("Appending object to JSON file\n");
     char VolStr[BTRMGR_PI_VOL_LEN];
-    memset(VolStr, '\0', BTRMGR_PI_VOL_LEN);
-    sprintf(VolStr, "%d",persistentData->Volume);
+    MEMSET_S(VolStr, BTRMGR_PI_VOL_LEN, '\0', BTRMGR_PI_VOL_LEN);
+    rc = sprintf_s(VolStr, sizeof(VolStr), "%d",persistentData->Volume);
+    if (rc < EOK) {
+	    ERR_CHK(rc);
+    }
+
     cJSON *Volume = cJSON_GetObjectItem(btData,"Volume");
     if (Volume == NULL) {
         cJSON_AddStringToObject(btData, "Volume", VolStr);
         writeToPersistentFile(BTRMGR_PERSISTENT_DATA_PATH, btData);
     }
     else if (strcmp(Volume->valuestring, VolStr)) { // Only if Volume changed write to persistence
+        /* cJSON_String char *valuestring; This is a pointer */
+        // TODO: STRCPY_S(Volume->valuestring, sizeof(Volume->valuestring), VolStr);
         strcpy(Volume->valuestring, VolStr);
         writeToPersistentFile(BTRMGR_PERSISTENT_DATA_PATH, btData);
     }
@@ -326,7 +337,7 @@ BTRMgr_PI_GetMute (
         return eBTRMgrFailure;
     }
 
-    strcpy(persistentData->Mute ,Mute->valuestring);
+    STRCPY_S(persistentData->Mute , sizeof(persistentData->Mute), Mute->valuestring);
     return eBTRMgrSuccess;
 }
 
@@ -358,6 +369,8 @@ BTRMgr_PI_SetMute (
         writeToPersistentFile(BTRMGR_PERSISTENT_DATA_PATH, btData);
     }
     else if (strcmp(Mute->valuestring, persistentData->Mute)) { // Only if Mute changed write to persistence
+        /* cJSON_String char *valuestring; This is a pointer */
+        // TODO: STRCPY_S(Mute->valuestring, sizeof(Mute->valuestring), persistentData->Mute);
         strcpy(Mute->valuestring, persistentData->Mute);
         writeToPersistentFile(BTRMGR_PERSISTENT_DATA_PATH, btData);
     }
@@ -389,8 +402,8 @@ BTRMgr_PI_GetAllProfiles (
     persistent_file_content = readPersistentFile(BTRMGR_PERSISTENT_DATA_PATH);
     // Seems like file is empty
     if (persistent_file_content == NULL) {
-        memset (persistentData->limitBeaconDetection, '\0', BTRMGR_NAME_LEN_MAX);
-        strcpy(persistentData->limitBeaconDetection, "false");
+        MEMSET_S(persistentData->limitBeaconDetection, BTRMGR_NAME_LEN_MAX, '\0', BTRMGR_NAME_LEN_MAX);
+        STRCPY_S(persistentData->limitBeaconDetection,sizeof(persistentData->limitBeaconDetection), "false");
         return eBTRMgrFailure;
     }
 
@@ -408,15 +421,15 @@ BTRMgr_PI_GetAllProfiles (
         BTRMGRLOG_ERROR ("Could not able to get AdapterId from JSON\n");
         return eBTRMgrFailure;
     }
-    strcpy(persistentData->adapterId,adpaterIdptr->valuestring);
+    STRCPY_S(persistentData->adapterId,sizeof(persistentData->adapterId),adpaterIdptr->valuestring);
 
     cJSON *limitDetection = cJSON_GetObjectItem(btProfileData,"LimitBeaconDetection");
     if(limitDetection != NULL) {
-        strcpy(persistentData->limitBeaconDetection, limitDetection->valuestring);
+        STRCPY_S(persistentData->limitBeaconDetection,sizeof(persistentData->limitBeaconDetection), limitDetection->valuestring);
     }
     else {
-        memset (persistentData->limitBeaconDetection, '\0', BTRMGR_NAME_LEN_MAX);
-        strcpy(persistentData->limitBeaconDetection, "false");
+        MEMSET_S(persistentData->limitBeaconDetection, BTRMGR_NAME_LEN_MAX, '\0', BTRMGR_NAME_LEN_MAX);
+        STRCPY_S(persistentData->limitBeaconDetection,sizeof(persistentData->limitBeaconDetection), "false");
     }
 
     cJSON *btProfiles = cJSON_GetObjectItem(btProfileData,"Profiles");
@@ -433,7 +446,7 @@ BTRMgr_PI_GetAllProfiles (
 
                 profileId = cJSON_GetObjectItem(profile,"ProfileId")->valuestring;
                 if (profileId) {
-                    strcpy(persistentData->profileList[pcount].profileId,profileId);
+                    STRCPY_S(persistentData->profileList[pcount].profileId,sizeof(persistentData->profileList[pcount].profileId),profileId);
 
                     // Get Device Details
                     cJSON *btDevices = cJSON_GetObjectItem(profile,"Devices");
@@ -521,7 +534,7 @@ BTRMgr_PI_AddProfile (
         if(0 == isObjectAdded) { // Seems like its a new profile add it
             BTRMGRLOG_DEBUG ("New Profile found, add to profile list -  %s \n",persistProfile->profileId);
             piData.profileList[pcount].numOfDevices = 1;
-            strcpy(piData.profileList[pcount].profileId,persistProfile->profileId);
+            STRCPY_S(piData.profileList[pcount].profileId,sizeof(piData.profileList[pcount].profileId),persistProfile->profileId);
             piData.profileList[pcount].deviceList[0].deviceId = persistProfile->deviceId;
             piData.profileList[pcount].deviceList[0].isConnected = persistProfile->isConnect;
             piData.numOfProfiles++;
@@ -531,10 +544,10 @@ BTRMgr_PI_AddProfile (
     }
     else { // Data is empty now, Lets create one and add
         BTRMGRLOG_DEBUG ("Data is empty creating new entry -  %s \n",persistProfile->profileId);
-        strcpy(piData.adapterId,persistProfile->adapterId);
+        STRCPY_S(piData.adapterId,sizeof(piData.adapterId),persistProfile->adapterId);
         piData.numOfProfiles = 1;
         piData.profileList[0].numOfDevices =1;
-        strcpy(piData.profileList[0].profileId,persistProfile->profileId );
+        STRCPY_S(piData.profileList[0].profileId,sizeof(piData.profileList[0].profileId),persistProfile->profileId );
         piData.profileList[0].deviceList[0].deviceId = persistProfile->deviceId;
         piData.profileList[0].deviceList[0].isConnected = persistProfile->isConnect;
         isObjectAdded = 1;
@@ -560,7 +573,7 @@ BTRMgr_PI_SetAllProfiles (
     cJSON *devices = NULL;
     cJSON *Profile = NULL;
     cJSON *piData = NULL;
-
+    errno_t rc = -1;
     // Validate Handle
     stBTRMgrPIHdl*  pstBtrMgrPiHdl = (stBTRMgrPIHdl*)hBTRMgrPiHdl;
     if (pstBtrMgrPiHdl == NULL) {
@@ -581,8 +594,12 @@ BTRMgr_PI_SetAllProfiles (
             for(dcount = 0; dcount<deviceCount; dcount++) {
                 cJSON* device = cJSON_CreateObject();
                 char deviceId[BTRMGR_PI_DEVID_LEN];
-                memset(deviceId, '\0', BTRMGR_PI_DEVID_LEN);
-                sprintf(deviceId, "%lld",persistentData->profileList[pcount].deviceList[dcount].deviceId );
+                MEMSET_S(deviceId, BTRMGR_PI_DEVID_LEN, '\0', BTRMGR_PI_DEVID_LEN);
+                rc = sprintf_s(deviceId, sizeof(deviceId), "%lld",persistentData->profileList[pcount].deviceList[dcount].deviceId );
+                if (rc < EOK) {
+                    ERR_CHK(rc);
+                }
+
                 cJSON_AddStringToObject(device, "DeviceId",deviceId );
                 cJSON_AddNumberToObject(device, "ConnectionStatus",persistentData->profileList[pcount].deviceList[dcount].isConnected);
                 cJSON_AddItemToArray(devices, device);
@@ -661,7 +678,7 @@ BTRMgr_PI_RemoveProfile (
                 }
 
                 if(isObjectRemoved && piData.profileList[pcount].numOfDevices == 0) { // There is no more device exists so no need to profile
-                    memset(piData.profileList[pcount].profileId, 0,BTRMGR_NAME_LEN_MAX );
+                    MEMSET_S(piData.profileList[pcount].profileId, BTRMGR_NAME_LEN_MAX,  0,BTRMGR_NAME_LEN_MAX );
                     piData.numOfProfiles--;
                 }
             }
@@ -673,7 +690,7 @@ BTRMgr_PI_RemoveProfile (
         }
 
         if(isObjectRemoved && piData.numOfProfiles == 0) { // There is no more profiles exists
-            memset(piData.adapterId, 0,BTRMGR_NAME_LEN_MAX );
+            MEMSET_S(piData.adapterId, BTRMGR_NAME_LEN_MAX, 0, BTRMGR_NAME_LEN_MAX );
         }
 
         if(isObjectRemoved) {
