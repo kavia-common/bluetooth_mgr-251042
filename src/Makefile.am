@@ -16,8 +16,16 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 ##########################################################################
+if LE_ONLY
+SUBDIRS = persistIf sysDiag columbo leOnboarding rpc ifce
+else
 SUBDIRS = audioCap streamOut streamIn persistIf sysDiag columbo leOnboarding rpc ifce
+endif
 
-if USE_RPC
+if USE_RPC_IARM
+SUBDIRS += main
+endif
+
+if USE_RPC_RBUS
 SUBDIRS += main
 endif

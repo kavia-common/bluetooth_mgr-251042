@@ -16,28 +16,53 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 ##########################################################################
+if !LE_ONLY
 SUBDIRS = streamInOut
+endif
 INCLUDE_FILES =
 
-
-AM_CPPFLAGS = -Wall -Werror -I${top_srcdir}/src/main -I${top_srcdir}/include -I${top_srcdir}/include/safec ${RPC_FLAGS} $(SAFEC_CFLAGS) -I$(PKG_CONFIG_SYSROOT_DIR)${includedir}/rdk/iarmbus -I$(PKG_CONFIG_SYSROOT_DIR)${includedir}/wdmp-c -I$(PKG_CONFIG_SYSROOT_DIR)${includedir}
-
-bin_PROGRAMS = btrMgrTest
-#bin_PROGRAMS += btrMgrHTMLControl
-btrMgrTest_SOURCES = btrMgr_test.c
-#btrMgrHTMLControl_SOURCES = btrMgr_testFcgi.c
-#btrMgrHTMLControl_LDFLAGS = -lfcgi
+if USE_RPC_RBUS
+AM_CPPFLAGS = -Wall -Werror -I${top_srcdir}/src/main -I${top_srcdir}/include -I${top_srcdir}/include/safec ${RPC_FLAGS} $(SAFEC_CFLAGS) -I${PKG_CONFIG_SYSROOT_DIR}$(includedir)/rbus -I$(PKG_CONFIG_SYSROOT_DIR)${includedir}/wdmp-c -I$(PKG_CONFIG_SYSROOT_DIR)${includedir}
 
 if WITH_PI_BUILD
 AM_CPPFLAGS += $(PI_BUILD_FLAG)
 endif
 
-if USE_RPC
+btrMgrTest_SOURCES = btrMgr_testRbus.c
+
+AM_LDFLAGS = -ldbus-1  -lrbus $(SAFEC_LFLAGS)
+btrMgrTest_LDADD     = $(top_builddir)/src/rpc/libBTMgr.la
+endif
+
+if USE_RPC_IARM
+AM_CPPFLAGS = -Wall -Werror -I${top_srcdir}/src/main -I${top_srcdir}/include -I${top_srcdir}/include/safec ${RPC_FLAGS} $(SAFEC_CFLAGS) -I$(PKG_CONFIG_SYSROOT_DIR)${includedir}/rdk/iarmbus -I$(PKG_CONFIG_SYSROOT_DIR)${includedir}/wdmp-c -I$(PKG_CONFIG_SYSROOT_DIR)${includedir}
+
+if WITH_PI_BUILD
+AM_CPPFLAGS += $(PI_BUILD_FLAG)
+endif
+
+btrMgrTest_SOURCES = btrMgr_test.c
+
 AM_LDFLAGS = -ldbus-1  -lIARMBus -lrfcapi $(SAFEC_LFLAGS)
 btrMgrTest_LDADD     = $(top_builddir)/src/rpc/libBTMgr.la
-#btrMgrHTMLControl_LDADD = $(top_builddir)/src/rpc/libBTMgr.la
-else
-btrMgrTest_LDADD     = $(top_builddir)/src/ifce/libBTMgr.la
-#btrMgrHTMLControl_LDADD = $(top_builddir)/src/ifce/libBTMgr.la
 endif
+
+if !USE_RPC_IARM
+if !USE_RPC_RBUS
+AM_CPPFLAGS = -Wall -Werror -I${top_srcdir}/include -I${top_srcdir}/include/safec ${RPC_FLAGS} $(SAFEC_CFLAGS) -I$(PKG_CONFIG_SYSROOT_DIR)${includedir}/wdmp-c -I$(PKG_CONFIG_SYSROOT_DIR)${includedir}
+btrMgrTest_SOURCES = btrMgr_test.c
+
+if WITH_PI_BUILD
+AM_CPPFLAGS += $(PI_BUILD_FLAG)
+endif
+AM_LDFLAGS = $(SAFEC_LFLAGS)
+btrMgrTest_LDADD     = $(top_builddir)/src/ifce/libBTMgr.la
+endif
+endif
+
+bin_PROGRAMS = btrMgrTest
+
+#bin_PROGRAMS += btrMgrHTMLControl
+#btrMgrHTMLControl_SOURCES = btrMgr_testFcgi.c
+#btrMgrHTMLControl_LDFLAGS = -lfcgi
 

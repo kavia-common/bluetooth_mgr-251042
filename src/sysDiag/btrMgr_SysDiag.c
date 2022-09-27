@@ -34,12 +34,17 @@
 #include <stdio.h>
 
 /* Ext lib Headers */
-#ifdef BTRTEST_SYS_DIAG_ENABLE
+#ifdef BTR_SYS_DIAG_IARM_ENABLE
 #include "libIBus.h"
 #include "libIARM.h"
 #include "wifiSrvMgrIarmIf.h"
 #include "sysMgr.h"
 #include "pwrMgr.h"
+#endif
+
+#ifdef BTR_SYS_DIAG_RBUS_ENABLE
+#include "rbus.h"
+#include "syscfg/syscfg.h"
 #endif
 
 #include "safec_lib.h"
@@ -51,9 +56,17 @@
 #include "btrMgr_Types.h"
 #include "btrMgr_SysDiag.h"
 
+#ifdef BTR_SYS_DIAG_RBUS_ENABLE
+#define XLE_QR_CODE                     "WN18A0C0044.WN12345"
+#define XLE_MESH_BAKHAUL_STAT           "radio:5g"
+#define RDK_SETUP_MESH_BACKHAUL_WIFI    0x0100
+#define RDK_SETUP_MESH_BACKHAUL_ETH     0x0101
+#define RDK_SETUP_MESH_BACKHAUL_ERROR   0x01FF
+extern rbusHandle_t    rbusHandle;
+#endif
 
 typedef struct _stBTRMgrSDHdl {
-#ifdef BTRTEST_SYS_DIAG_ENABLE
+#ifdef BTR_SYS_DIAG_IARM_ENABLE
     IARM_Bus_PWRMgr_PowerState_t    _powerState;
 #endif
     stBTRMgrSysDiagStatus           lstBtrMgrSysDiagStat;
@@ -65,11 +78,13 @@ stBTRMgrSDHdl* gpstSDHandle = NULL;
 
 /* Static Function Prototypes */
 static int btrMgr_SysDiag_getDeviceMAC(char* aFileName, unsigned char* aData);
+#ifndef BTR_SYS_DIAG_RBUS_ENABLE
 static int btrMgr_SysDiag_getDiagInfoFromFile(char* aFileName, char* aData);
+#endif
 static int btrMgr_SysDiag_getDiagInfoFromPipe(char* aCmd, char* aData);
 
 /* Incoming Callbacks Prototypes */
-#ifdef BTRTEST_SYS_DIAG_ENABLE
+#ifdef BTR_SYS_DIAG_IARM_ENABLE
 static void btrMgr_SysDiag_powerModeChangeCb (const char *owner, IARM_EventId_t eventId, void *data, size_t len); 
 #endif
 
@@ -118,6 +133,7 @@ btrMgr_SysDiag_getDeviceMAC (
     return leBtrMgrAcRet;
 }
 
+#ifndef BTR_SYS_DIAG_RBUS_ENABLE
 static int
 btrMgr_SysDiag_getDiagInfoFromFile (
     char* aFileName,
@@ -145,6 +161,7 @@ btrMgr_SysDiag_getDiagInfoFromFile (
 
     return leBtrMgrAcRet;
 }
+#endif
 
 static int
 btrMgr_SysDiag_getDiagInfoFromPipe (
@@ -192,7 +209,7 @@ BTRMgr_SD_Init (
 
     MEMSET_S(sDHandle, sizeof(stBTRMgrSDHdl), 0, sizeof(stBTRMgrSDHdl));
     sDHandle->lstBtrMgrSysDiagStat.enSysDiagChar = BTRMGR_SYS_DIAG_UNKNOWN;
-#ifdef BTRTEST_SYS_DIAG_ENABLE
+#ifdef BTR_SYS_DIAG_IARM_ENABLE
     sDHandle->_powerState = IARM_BUS_PWRMGR_POWERSTATE_OFF;
 #endif
     sDHandle->fpcBSdStatus= afpcBSdStatus;
@@ -223,17 +240,28 @@ BTRMgr_SD_DeInit (
     }
 }
 
-
 eBTRMgrRet
-BTRMGR_SysDiag_GetData (
+BTRMGR_SD_GetData (
     tBTRMgrSDHdl         hBTRMgrSdHdl,
     BTRMGR_SysDiagChar_t aenSysDiagChar,
     char*                aData
 ) {
     stBTRMgrSDHdl*  pstBtrMgrSdHdl = (stBTRMgrSDHdl*)hBTRMgrSdHdl;
     eBTRMgrRet      rc = eBTRMgrSuccess;
-#ifdef BTRTEST_SYS_DIAG_ENABLE
+#ifdef BTR_SYS_DIAG_IARM_ENABLE
     IARM_Result_t   lIARMStatus = IARM_RESULT_SUCCESS;
+#endif
+
+#ifdef BTR_SYS_DIAG_RBUS_ENABLE
+    int ret = 0;
+    rbusError_t retCode = RBUS_ERROR_BUS_ERROR;
+    rbusValue_t value = NULL;
+    printf("<<<in BTR_SYS_DIAG_RBUS_ENABLE >>>\n");
+
+    char buff[16] = {0};
+    bool mesh_type;
+
+    (void)pstBtrMgrSdHdl;
 #endif
 
     if (NULL == pstBtrMgrSdHdl)
@@ -246,7 +274,7 @@ BTRMGR_SysDiag_GetData (
             btrMgr_SysDiag_getDeviceMAC("/tmp/.estb_mac", lData);
             int ret = snprintf(aData, (BTRMGR_STR_LEN_MAX - 1), "%s", lData);
             if (ret > (BTRMGR_STR_LEN_MAX - 1)) {
-                    BTRMGRLOG_DEBUG("BTRMGR_SYS_DIAG_DEVICEMAC truncated\n");
+                BTRMGRLOG_DEBUG("BTRMGR_SYS_DIAG_DEVICEMAC truncated\n");
             }
         }
         break;
@@ -254,31 +282,177 @@ BTRMGR_SysDiag_GetData (
             btrMgr_SysDiag_getDiagInfoFromPipe("hcitool dev |grep hci |cut -d$'\t' -f3", aData);
         }
         break;
-        case BTRMGR_SYS_DIAG_SYSTEMID:
-        case BTRMGR_SYS_DIAG_HWREVISION:
-        case BTRMGR_SYS_DIAG_MODELNUMBER: {
+        case BTRMGR_SYS_DIAG_SYSTEMID: {
+#ifdef BTR_SYS_DIAG_RBUS_ENABLE
+            retCode = rbus_get(rbusHandle, "Device.DeviceInfo.X_COMCAST-COM_CM_MAC", &value);
+            if ((retCode == RBUS_ERROR_SUCCESS) && (value != NULL)) {
+                printf("DeviceMac  = [%s]\n", rbusValue_GetString(value, NULL));
+                ret = snprintf(aData, (BTRMGR_STR_LEN_MAX - 1), "%s", rbusValue_GetString(value, NULL));
+                if (ret > (BTRMGR_STR_LEN_MAX - 1)) {
+                    BTRMGRLOG_DEBUG("BTRMGR_SYS_DIAG_DEVICEMAC truncated\n");
+                }
+            }
+            else {
+                rc = eBTRMgrFailure;
+            }
+#else
             btrMgr_SysDiag_getDiagInfoFromFile("/tmp/.model_number", aData);
+#endif
+        }
+        break;
+        case BTRMGR_SYS_DIAG_HWREVISION: {
+#ifdef BTR_SYS_DIAG_RBUS_ENABLE
+            retCode = rbus_get(rbusHandle, "Device.DeviceInfo.HardwareVersion", &value);
+            if ((retCode == RBUS_ERROR_SUCCESS) && (value != NULL)) {
+                printf("HWVersion  = [%s]\n", rbusValue_GetString(value, NULL));
+                snprintf(aData, (BTRMGR_STR_LEN_MAX - 1), "%s", rbusValue_GetString(value, NULL));
+            }
+            else {
+                rc = eBTRMgrFailure;
+            }
+#else
+            btrMgr_SysDiag_getDiagInfoFromFile("/tmp/.model_number", aData);
+#endif
+        }
+        break;
+        case BTRMGR_SYS_DIAG_MODELNUMBER: {
+#ifdef BTR_SYS_DIAG_RBUS_ENABLE
+            retCode = rbus_get(rbusHandle, "Device.DeviceInfo.ModelName", &value);
+            if ((retCode == RBUS_ERROR_SUCCESS) && (value != NULL)) {
+                printf("ModelNumber  = [%s]\n", rbusValue_GetString(value, NULL));
+                snprintf(aData, (BTRMGR_STR_LEN_MAX - 1), "%s", rbusValue_GetString(value, NULL));
+            }
+            else {
+                rc = eBTRMgrFailure;
+            }
+#else
+            btrMgr_SysDiag_getDiagInfoFromFile("/tmp/.model_number", aData);
+#endif
         }
         break;
         case BTRMGR_SYS_DIAG_SERIALNUMBER: {
+#ifdef BTR_SYS_DIAG_RBUS_ENABLE
+            retCode = rbus_get(rbusHandle, "Device.DeviceInfo.SerialNumber", &value);
+            if ((retCode == RBUS_ERROR_SUCCESS) && (value != NULL)) {
+                printf("Serial Number  = [%s]\n", rbusValue_GetString(value, NULL));
+                snprintf(aData, (BTRMGR_STR_LEN_MAX - 1), "%s", rbusValue_GetString(value, NULL));
+            }
+            else {
+                rc = eBTRMgrFailure;
+            }
+#else
             btrMgr_SysDiag_getDiagInfoFromPipe("grep Serial /proc/cpuinfo | cut -d ' ' -f2 | tr '[:lower:]' '[:upper:]'", aData);
+#endif
         }
         break;
         case BTRMGR_SYS_DIAG_FWREVISION:
         case BTRMGR_SYS_DIAG_SWREVISION: {
+#ifdef BTR_SYS_DIAG_RBUS_ENABLE
+            retCode = rbus_get(rbusHandle, "Device.DeviceInfo.SoftwareVersion", &value);
+            if ((retCode == RBUS_ERROR_SUCCESS) && (value != NULL)) {
+                printf("Software/firmware Version  = [%s]\n", rbusValue_GetString(value, NULL));
+                snprintf(aData, (BTRMGR_STR_LEN_MAX - 1), "%s", rbusValue_GetString(value, NULL));
+            }
+            else {
+                rc = eBTRMgrFailure;
+            }
+#else
             btrMgr_SysDiag_getDiagInfoFromFile("/tmp/.imageVersion", aData);
+#endif
         }
         break;
         case BTRMGR_SYS_DIAG_MFGRNAME: {
+#ifdef BTR_SYS_DIAG_RBUS_ENABLE
+            retCode = rbus_get(rbusHandle, "Device.DeviceInfo.Manufacturer", &value);
+            if ((retCode == RBUS_ERROR_SUCCESS) && (value != NULL)) {
+                printf("Manufacturer  = [%s]\n", rbusValue_GetString(value, NULL));
+                snprintf(aData, (BTRMGR_STR_LEN_MAX - 1), "%s", rbusValue_GetString(value, NULL));
+            }
+            else {
+                rc = eBTRMgrFailure;
+            }
+#else
             btrMgr_SysDiag_getDiagInfoFromPipe("grep MFG_NAME /etc/device.properties | cut -d'=' -f2", aData);
+#endif
         }
         break;
+#ifdef BTR_SYS_DIAG_RBUS_ENABLE
+        case BTRMGR_SYS_DIAG_PROVISION_STATUS: {
+            syscfg_get(NULL, "unit_activated", buff, sizeof(buff));
+            snprintf(aData, (BTRMGR_STR_LEN_MAX - 1), "%s", buff);
+        }
+        break;
+        case BTRMGR_SYS_DIAG_SIM_ICCID: {
+            retCode = rbus_get(rbusHandle, "Device.Cellular.Interface.1.X_RDK_Identification.Iccid", &value);
+            if ((retCode == RBUS_ERROR_SUCCESS) && (value != NULL)) {
+                printf("ICCID  = [%s]\n", rbusValue_GetString(value, NULL));
+                snprintf(aData, (BTRMGR_STR_LEN_MAX - 1), "%s", rbusValue_GetString(value, NULL));
+            }
+            else {
+                rc = eBTRMgrFailure;
+            }
+        }
+        break;
+        case BTRMGR_SYS_DIAG_MODEM_IMEI: {
+            retCode = rbus_get(rbusHandle, "Device.Cellular.Interface.1.X_RDK_Identification.Imei", &value);
+            if ((retCode == RBUS_ERROR_SUCCESS) && (value != NULL)) {
+                printf("IMEI number  = [%s]\n", rbusValue_GetString(value, NULL));
+                snprintf(aData, (BTRMGR_STR_LEN_MAX - 1), "%s", rbusValue_GetString(value, NULL));
+            }
+            else {
+                rc = eBTRMgrFailure;
+            }
+        }
+        break;
+        case BTRMGR_SYS_DIAG_CELLULAR_SIGNAL_STRENGTH: {
+            retCode = rbus_get(rbusHandle, "Device.Cellular.Interface.1.X_RDK_RadioSignal.Rsrp", &value);
+            if ((retCode == RBUS_ERROR_SUCCESS) && (value != NULL)) {
+                printf("RSRp  = [%d]\n", rbusValue_GetInt32(value));
+                snprintf(aData, (BTRMGR_STR_LEN_MAX - 1), "%d", rbusValue_GetInt32(value));
+            }
+            else {
+                rc = eBTRMgrFailure;
+            }
+        }
+        break;
+        case BTRMGR_SYS_DIAG_MESH_BACKHAUL_TYPE: {
+            retCode = rbus_get(rbusHandle, "Device.DeviceInfo.X_RDKCENTRAL-COM_xOpsDeviceMgmt.Mesh.PodEthernetBackhaulEnable", &value);
+            if ((retCode == RBUS_ERROR_SUCCESS) && (value != NULL)) {
+                printf("Back_haul_type  = [%d]\n", rbusValue_GetBoolean(value));
+                mesh_type = rbusValue_GetBoolean(value);
+                if(mesh_type) {
+                    snprintf(aData, (BTRMGR_STR_LEN_MAX - 1), "%x", RDK_SETUP_MESH_BACKHAUL_ETH);
+                }
+                else {
+                    snprintf(aData, (BTRMGR_STR_LEN_MAX - 1), "%x", RDK_SETUP_MESH_BACKHAUL_WIFI);
+                }
+            }
+            else {
+                rc = eBTRMgrFailure;
+            }
+        }
+        break;
+        case BTRMGR_SYS_DIAG_WIFI_BACKHAUL_STATS: {
+             snprintf(aData, (BTRMGR_STR_LEN_MAX - 1), "%s", XLE_MESH_BAKHAUL_STAT);
+        }
+        break;
+        case BTRMGR_SYS_DIAG_BLE_BROADCAST_STATUS: {
+            if (syscfg_get(NULL, "BLEBroadcast", buff, sizeof(buff)) != 0) {
+                BTRMGRLOG_INFO("Error getting BLE.Broadcast RFC \n");
+                rc = eBTRMgrFailure;
+            }
+            else {
+                snprintf(aData, (BTRMGR_STR_LEN_MAX - 1), "%s", buff);
+            }
+        }
+        break;
+#endif
         case BTRMGR_SYS_DIAG_DEVICESTATUS: {
         }
         break;
         case BTRMGR_SYS_DIAG_FWDOWNLOADSTATUS: {
             char lValue[BTRMGR_STR_LEN_MAX] = "";
-#ifdef BTRTEST_SYS_DIAG_ENABLE
+#ifdef BTR_SYS_DIAG_IARM_ENABLE
             IARM_Bus_SYSMgr_GetSystemStates_Param_t param = { 0 };
             MEMSET_S(&param, sizeof(param), 0, sizeof(param));
 #endif
@@ -289,7 +463,7 @@ BTRMGR_SysDiag_GetData (
                 snprintf(aData, (BTRMGR_STR_LEN_MAX - 1), "%s", "COMPLETED");
             }
             else {
-#ifdef BTRTEST_SYS_DIAG_ENABLE
+#ifdef BTR_SYS_DIAG_IARM_ENABLE
                 lIARMStatus = IARM_Bus_Call(IARM_BUS_SYSMGR_NAME, IARM_BUS_SYSMGR_API_GetSystemStates, (void *)&param, sizeof(param));
                 if (IARM_RESULT_SUCCESS != lIARMStatus) {
                     BTRMGRLOG_DEBUG("Failure : Return code is %d\n", lIARMStatus);
@@ -325,7 +499,7 @@ BTRMGR_SysDiag_GetData (
         break;
         case BTRMGR_SYS_DIAG_WIFIRADIO1STATUS:
         case BTRMGR_SYS_DIAG_WIFIRADIO2STATUS: {
-#ifdef BTRTEST_SYS_DIAG_ENABLE
+#ifdef BTR_SYS_DIAG_IARM_ENABLE
             IARM_BUS_WiFi_DiagsPropParam_t param = { 0 };
             MEMSET_S(&param, sizeof(param), 0, sizeof(param));
 
@@ -347,12 +521,12 @@ BTRMGR_SysDiag_GetData (
 #else
             BTRMGRLOG_DEBUG("Wifi diagnostics is not available\n");
             snprintf(aData, (BTRMGR_STR_LEN_MAX - 1), "%s", "DOWN");
-#endif /* #ifdef BTRTEST_SYS_DIAG_ENABLE */
+#endif /* #ifdef BTR_SYS_DIAG_IARM_ENABLE */
         }
         break;
         case BTRMGR_SYS_DIAG_RFSTATUS: {
             char lValue[BTRMGR_STR_LEN_MAX] = "";
-#ifdef BTRTEST_SYS_DIAG_ENABLE
+#ifdef BTR_SYS_DIAG_IARM_ENABLE
             IARM_Bus_SYSMgr_GetSystemStates_Param_t param = { 0 };
             MEMSET_S(&param, sizeof(param), 0, sizeof(param));
 #endif
@@ -364,7 +538,7 @@ BTRMGR_SysDiag_GetData (
                 snprintf(aData, (BTRMGR_STR_LEN_MAX - 1), "%s", "NOT CONNECTED");
             }
             else {
-#ifdef BTRTEST_SYS_DIAG_ENABLE
+#ifdef BTR_SYS_DIAG_IARM_ENABLE
                 lIARMStatus = IARM_Bus_Call(IARM_BUS_SYSMGR_NAME, IARM_BUS_SYSMGR_API_GetSystemStates, (void *)&param, sizeof(param));
                 if (IARM_RESULT_SUCCESS != lIARMStatus) {
                     BTRMGRLOG_DEBUG("Failure : Return code is %d\n", lIARMStatus);
@@ -385,7 +559,7 @@ BTRMGR_SysDiag_GetData (
         }
         break;
         case BTRMGR_SYS_DIAG_POWERSTATE: {
-#ifdef BTRTEST_SYS_DIAG_ENABLE
+#ifdef BTR_SYS_DIAG_IARM_ENABLE
             IARM_Bus_PWRMgr_GetPowerState_Param_t param;
             IARM_Result_t res = IARM_Bus_Call(IARM_BUS_PWRMGR_NAME, IARM_BUS_PWRMGR_API_GetPowerState,
                     (void *)&param, sizeof(param));
@@ -435,7 +609,33 @@ BTRMGR_SysDiag_GetData (
 }
 
 eBTRMgrRet
-BTRMGR_SysDiag_ConnectToWifi (
+BTRMGR_SD_SetData (
+    tBTRMgrSDHdl         hBTRMgrSdHdl,
+    BTRMGR_SysDiagChar_t aenSysDiagChar,
+    unsigned char*       aData
+) {
+    stBTRMgrSDHdl*  pstBtrMgrSdHdl = (stBTRMgrSDHdl*)hBTRMgrSdHdl;
+    eBTRMgrRet      rc = eBTRMgrSuccess;
+
+    if ((NULL == pstBtrMgrSdHdl) || (aData == NULL))
+        return eBTRMgrFailure;
+
+    switch (aenSysDiagChar) {
+    case BTRMGR_SYS_DIAG_BLE_BROADCAST_STATUS:
+#ifdef BTR_SYS_DIAG_RBUS_ENABLE
+        syscfg_set_commit(NULL, "BLEBroadcast", *aData ? "true" : "false");
+#endif
+        break;
+    default:
+        rc = eBTRMgrFailure;
+        break;
+    }
+
+    return rc;
+}
+
+eBTRMgrRet
+BTRMGR_SD_ConnectToWifi (
     tBTRMgrSDHdl    hBTRMgrSdHdl,
     char*           aSSID,
     char*           aPassword,
@@ -448,7 +648,7 @@ BTRMGR_SysDiag_ConnectToWifi (
         return eBTRMgrFailure;
 
 
-#ifdef BTRTEST_SYS_DIAG_ENABLE
+#ifdef BTR_SYS_DIAG_IARM_ENABLE
     IARM_Result_t retVal = IARM_RESULT_SUCCESS;
     IARM_Bus_WiFiSrvMgr_Param_t param;
 
@@ -461,13 +661,55 @@ BTRMGR_SysDiag_ConnectToWifi (
     BTRMGRLOG_DEBUG("\n \"%s\", status: \"%s\"\n", IARM_BUS_WIFI_MGR_API_connect, ((retVal == IARM_RESULT_SUCCESS && param.status) ? "Success" : "Failure"));
 #else
     BTRMGRLOG_DEBUG("Wifi not available\n");
-#endif /* #ifdef BTRTEST_SYS_DIAG_ENABLE */
+#endif /* #ifdef BTR_SYS_DIAG_IARM_ENABLE */
 
     return rc;
 }
 
+#ifdef LE_MODE
+eBTRMgrRet
+BTRMGR_SD_Check_Cellularmanager_ISOnline (
+    char *lte_wan_status,
+    bool *lte_enable
+) {
+    BTRMGRLOG_INFO ("Entering ....\n");
+    eBTRMgrRet  rc = eBTRMgrSuccess;
+
+#ifdef BTR_SYS_DIAG_RBUS_ENABLE
+    rbusError_t retCode = RBUS_ERROR_BUS_ERROR;
+    rbusValue_t value = NULL;
+
+
+    BTRMGRLOG_INFO ("Getting X_RDK_status and X_RDK_enabled values ....\n");
+    retCode = rbus_get(rbusHandle, "Device.Cellular.X_RDK_Status", &value);
+    BTRMGRLOG_INFO ("Print X_RDK_status = %s ....\n",rbusValue_GetString(value, NULL));
+    if ((retCode == RBUS_ERROR_SUCCESS) && (value != NULL)) {
+        snprintf(lte_wan_status, (BTRMGR_STR_LEN_MAX - 1), "%s", rbusValue_GetString(value, NULL));
+        rbusValue_Release(value);
+    }
+    retCode = rbus_get(rbusHandle, "Device.Cellular.X_RDK_Enable", &value);
+    BTRMGRLOG_INFO ("Print X_RDK_Enable = %d ....\n", rbusValue_GetBoolean(value));
+    if ((retCode == RBUS_ERROR_SUCCESS) && (value != NULL)) {
+        *lte_enable = rbusValue_GetBoolean(value);
+        rbusValue_Release(value);
+    }
+#endif
+
+    BTRMGRLOG_INFO ("After setting X_RDK_status and X_RDK_enabled values through RBUS....\n");
+    if (strlen(lte_wan_status) && *lte_enable == 1) {
+        rc = eBTRMgrSuccess;
+    }
+    else {
+        rc = eBTRMgrFailure;
+    }
+    BTRMGRLOG_INFO ("Exit .....\n");
+
+    return rc;
+}
+#endif
+
 /*  Incoming Callbacks */
-#ifdef BTRTEST_SYS_DIAG_ENABLE
+#ifdef BTR_SYS_DIAG_IARM_ENABLE
 static void
 btrMgr_SysDiag_powerModeChangeCb (
     const char *owner,
@@ -525,4 +767,4 @@ btrMgr_SysDiag_powerModeChangeCb (
         }
     }
 }
-#endif /* #ifdef BTRTEST_SYS_DIAG_ENABLE */
+#endif /* #ifdef BTR_SYS_DIAG_IARM_ENABLE */

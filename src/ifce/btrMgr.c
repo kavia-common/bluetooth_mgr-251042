@@ -24,8 +24,10 @@
 #include <stdio.h>
 #include <unistd.h>
 #include <stdlib.h>
+#include <stdbool.h>
 #include <string.h>
 #include <glib.h>
+#include <ctype.h>
 
 #include "btrCore.h"
 
@@ -39,10 +41,12 @@
 #include "safec_lib.h"
 
 #include "btrMgr_Types.h"
+#ifndef LE_MODE
 #include "btrMgr_mediaTypes.h"
 #include "btrMgr_streamOut.h"
 #include "btrMgr_audioCap.h"
 #include "btrMgr_streamIn.h"
+#endif
 #include "btrMgr_persistIface.h"
 #include "btrMgr_SysDiag.h"
 #include "btrMgr_Columbo.h"
@@ -59,9 +63,14 @@
 #define BTRMGR_DEVCONN_PWRST_CHANGE_TIME    3
 
 #define BTRMGR_DISCOVERY_HOLD_OFF_TIME      120
-#define BTRTEST_LE_ONBRDG_ENABLE 1
+#define BTRMGR_UNITACTIVATION_STATUS_CHECK_TIME_INTERVAL 20
 
+#define BTRMGR_BATTERY_DISCOVERY_TIMEOUT       360
+#define BTRMGR_BATTERY_DISCOVERY_TIME_INTERVAL 30
+#define BTRMGR_PAIRING_MAX_WAIT_TIME           10
+#define BTRMGR_BATTERY_CONNECT_TIME_INTERVAL   10
 
+#ifndef LE_MODE
 // Move to private header ?
 typedef struct _stBTRMgrStreamingInfo {
     tBTRMgrAcHdl            hBTRMgrAcHdl;
@@ -74,6 +83,7 @@ typedef struct _stBTRMgrStreamingInfo {
     unsigned                bitsPerSample;
     int                     i32BytesToEncode;
 } stBTRMgrStreamingInfo;
+#endif
 
 typedef enum _BTRMGR_DiscoveryState_t {
     BTRMGR_DISCOVERY_ST_UNKNOWN,
@@ -83,12 +93,14 @@ typedef enum _BTRMGR_DiscoveryState_t {
     BTRMGR_DISCOVERY_ST_STOPPED,
 } BTRMGR_DiscoveryState_t;
 
+#ifndef LE_MODE
 typedef enum _enBTRMGRStartupAudio {
     BTRMGR_STARTUP_AUD_INPROGRESS,
     BTRMGR_STARTUP_AUD_SKIPPED,
     BTRMGR_STARTUP_AUD_COMPLETED,
     BTRMGR_STARTUP_AUD_UNKNOWN,
 } enBTRMGRStartupAudio;
+#endif
 
 typedef struct _BTRMGR_DiscoveryHandle_t {
     BTRMGR_DeviceOperationType_t    m_devOpType;
@@ -110,8 +122,9 @@ static stBTRCoreListAdapters            gListOfAdapters;
 static stBTRCoreDevMediaInfo            gstBtrCoreDevMediaInfo;
 static BTRMGR_DiscoveredDevicesList_t   gListOfDiscoveredDevices;
 static BTRMGR_PairedDevicesList_t       gListOfPairedDevices;
+#ifndef LE_MODE
 static stBTRMgrStreamingInfo            gstBTRMgrStreamingInfo;
-
+#endif
 static unsigned char                    gui8IsSoDevAvrcpSupported   = 0;
 static unsigned char                    gIsLeDeviceConnected        = 0;
 static unsigned char                    gIsAgentActivated           = 0;
@@ -127,8 +140,10 @@ static volatile guint                   gConnPwrStChangeTimeOutRef  = 0;
 static volatile unsigned int            gIsAdapterDiscovering       = 0;
 
 static BTRMGR_DeviceOperationType_t     gBgDiscoveryType            = BTRMGR_DEVICE_OP_TYPE_UNKNOWN;
+#ifndef LE_MODE
 static BTRMGR_Events_t                  gMediaPlaybackStPrev        = BTRMGR_EVENT_MAX;
 static enBTRMGRStartupAudio             gIsAudOutStartupInProgress  = BTRMGR_STARTUP_AUD_UNKNOWN;
+#endif
 
 static void*                            gpvMainLoop                 = NULL;
 static void*                            gpvMainLoopThread           = NULL;
@@ -138,6 +153,17 @@ static char                             gLeReadOpResponse[BTRMGR_MAX_DEV_OP_DATA
 static BOOLEAN                          gIsAdvertisementSet         = FALSE;
 static BOOLEAN                          gIsDeviceAdvertising        = FALSE;
 static BOOLEAN                          gIsDiscoveryOpInternal      = FALSE;
+
+#ifdef LE_MODE
+static BOOLEAN                          gCellularModemTstOverride   = FALSE;
+static BOOLEAN                          gCellularModemIsOnline      = FALSE;
+static BOOLEAN                          gIsBatteryOperationsEnabled = FALSE;
+static BOOLEAN                          gIsBroadcastEnable          = TRUE;
+static BOOLEAN                          gXbbConnected               = FALSE;
+static unsigned int                     gTimeoutSeconds             = 0;
+static unsigned int                     gBatteryConnectRetry        = 0;
+static BTRMgrDeviceHandle               gBatteryDevHandle           = 0;
+#endif
 
 BTRMGR_LeCustomAdvertisement_t stCoreCustomAdv =
 {
@@ -155,6 +181,20 @@ BTRMGR_LeCustomAdvertisement_t stCoreCustomAdv =
     0xA3 ,
     0x07 ,
     0x0101,
+    {
+        0x00,
+        0x11,
+        0x22,
+        0x33,
+        0x44,
+        0x55,
+        0x66,
+        0x77,
+        0x88,
+        0x99,
+        0xAA,
+        0xBB
+    },
     {
         0xC8,
         0xB3,
@@ -177,8 +217,13 @@ static const char* btrMgr_GetAdapterPath (unsigned char aui8AdapterIdx);
 
 static inline void btrMgr_SetAgentActivated (unsigned char aui8AgentActivated);
 static inline unsigned char btrMgr_GetAgentActivated (void);
+
+#ifdef LE_MODE
+static void btrMgr_CheckBroadcastAvailability (void);
+#else
 static void btrMgr_CheckAudioInServiceAvailability (void);
 static void btrMgr_CheckHidGamePadServiceAvailability (void);
+#endif
 
 static const char* btrMgr_GetDiscoveryDeviceTypeAsString (BTRMGR_DeviceOperationType_t adevOpType);
 //static const char* btrMgr_GetDiscoveryFilterAsString (BTRMGR_ScanFilter_t ascanFlt);
@@ -230,20 +275,22 @@ static BTRMGR_DeviceOperationType_t btrMgr_MapDeviceOpFromDeviceType (BTRMGR_Dev
 static BTRMGR_RSSIValue_t btrMgr_MapSignalStrengthToRSSI (int signalStrength);
 static eBTRMgrRet btrMgr_MapDevstatusInfoToEventInfo (void* p_StatusCB, BTRMGR_EventMessage_t* apstEventMessage, BTRMGR_Events_t type);
 
+#ifndef LE_MODE
 static eBTRMgrRet btrMgr_StartCastingAudio (int outFileFd, int outMTUSize, unsigned int outDevDelay, eBTRCoreDevMediaType aenBtrCoreDevOutMType, void* apstBtrCoreDevOutMCodecInfo);
 static eBTRMgrRet btrMgr_StopCastingAudio (void);
 static eBTRMgrRet btrMgr_SwitchCastingAudio_AC (BTRMGR_StreamOut_Type_t aenCurrentSoType);
 static eBTRMgrRet btrMgr_StartReceivingAudio (int inFileFd, int inMTUSize, unsigned int inDevDelay, eBTRCoreDevMediaType aenBtrCoreDevInMType, void* apstBtrCoreDevInMCodecInfo);
 static eBTRMgrRet btrMgr_StopReceivingAudio (void);
-
+#endif
 static eBTRMgrRet btrMgr_ConnectToDevice (unsigned char aui8AdapterIdx, BTRMgrDeviceHandle ahBTRMgrDevHdl, BTRMGR_DeviceOperationType_t connectAs, unsigned int aui32ConnectRetryIdx, unsigned int aui32ConfirmIdx);
-
+#ifndef LE_MODE
 static eBTRMgrRet btrMgr_StartAudioStreamingOut (unsigned char aui8AdapterIdx, BTRMgrDeviceHandle ahBTRMgrDevHdl, BTRMGR_DeviceOperationType_t streamOutPref, unsigned int aui32ConnectRetryIdx, unsigned int aui32ConfirmIdx, unsigned int aui32SleepIdx);
-
+#endif
 static eBTRMgrRet btrMgr_AddPersistentEntry(unsigned char aui8AdapterIdx, BTRMgrDeviceHandle ahBTRMgrDevHdl, const char* apui8ProfileStr, int ai32DevConnected);
 static eBTRMgrRet btrMgr_RemovePersistentEntry(unsigned char aui8AdapterIdx, BTRMgrDeviceHandle ahBTRMgrDevHdl, const char* apui8ProfileStr);
+#ifndef LE_MODE
 static eBTRMgrRet btrMgr_MediaControl(unsigned char aui8AdapterIdx, BTRMgrDeviceHandle ahBTRMgrDevHdl, BTRMGR_MediaDeviceStatus_t* apstMediaDeviceStatus, enBTRCoreDeviceType aenBtrCoreDevTy, enBTRCoreDeviceClass aenBtrCoreDevCl, stBTRCoreMediaCtData *apstBtrCoreMediaCData);
-
+#endif
 #if 0
 static void btrMgr_AddStandardAdvGattInfo(void);
 
@@ -260,17 +307,21 @@ static gpointer btrMgr_g_main_loop_Task (gpointer appvMainLoop);
 static gboolean btrMgr_DiscoveryHoldOffTimerCb (gpointer gptr);
 static gboolean btrMgr_ConnPwrStChangeTimerCb (gpointer gptr);
 
+#ifndef LE_MODE
 static eBTRMgrRet btrMgr_ACDataReadyCb (void* apvAcDataBuf, unsigned int aui32AcDataLen, void* apvUserData);
 static eBTRMgrRet btrMgr_ACStatusCb (stBTRMgrMediaStatus* apstBtrMgrAcStatus, void* apvUserData);
 static eBTRMgrRet btrMgr_SOStatusCb (stBTRMgrMediaStatus* apstBtrMgrSoStatus, void* apvUserData);
 static eBTRMgrRet btrMgr_SIStatusCb (stBTRMgrMediaStatus* apstBtrMgrSiStatus, void* apvUserData);
+#endif
 static eBTRMgrRet btrMgr_SDStatusCb (stBTRMgrSysDiagStatus* apstBtrMgrSdStatus, void* apvUserData);
 
 static enBTRCoreRet btrMgr_DeviceStatusCb (stBTRCoreDevStatusCBInfo* p_StatusCB, void* apvUserData);
 static enBTRCoreRet btrMgr_DeviceDiscoveryCb (stBTRCoreDiscoveryCBInfo* astBTRCoreDiscoveryCbInfo, void* apvUserData);
 static enBTRCoreRet btrMgr_ConnectionInIntimationCb (stBTRCoreConnCBInfo* apstConnCbInfo, int* api32ConnInIntimResp, void* apvUserData);
 static enBTRCoreRet btrMgr_ConnectionInAuthenticationCb (stBTRCoreConnCBInfo* apstConnCbInfo, int* api32ConnInAuthResp, void* apvUserData);
+#ifndef LE_MODE
 static enBTRCoreRet btrMgr_MediaStatusCb (stBTRCoreMediaStatusCBInfo* mediaStatusCB, void* apvUserData);
+#endif
 
 #ifdef RDKTV_PERSIST_VOLUME_SKY
 static eBTRMgrRet btrMgr_SetLastVolume(unsigned char aui8AdapterIdx, unsigned char ui8Volume);
@@ -278,6 +329,56 @@ static eBTRMgrRet btrMgr_GetLastVolume(unsigned char aui8AdapterIdx, unsigned ch
 static eBTRMgrRet btrMgr_SetLastMuteState(unsigned char aui8AdapterIdx, gboolean Mute);
 static eBTRMgrRet btrMgr_GetLastMuteState(unsigned char aui8AdapterIdx, gboolean *pMute);
 #endif
+
+// timer function for start notify, the usrData could be UUID
+static gboolean btrMgr_ProvisionNotifyUpdateCb(gpointer usrData);
+#ifdef LE_MODE
+static gboolean BTRMGR_GetDiscoveredBatteryDevices(gpointer user_data);
+static gboolean BTRMGR_ConnectBatteryDevices(gpointer user_data);
+#endif
+// Notify variables
+static guint       gProvisionNotifyTimerHdl                = 0;
+static char        gPrePropertyValue[BTRMGR_MAX_STR_LEN]   = {'\0'};
+
+static void btrMgr_RemoveChars(char *src, char ch)
+{
+    if (NULL != src)
+    {
+        int wIdx = 0, rIdx = 0;
+        while (src[rIdx])
+        {
+            if (src[rIdx] != ch)
+            {
+                src[wIdx++] = toupper(src[rIdx]);
+            }
+
+            rIdx++;
+        }
+
+        src[wIdx] = 0;
+    }
+}
+
+static void btrMgr_SetCMMac(unsigned char *devMac, const char* mac)
+{
+    char macStr[BTRMGR_MAX_STR_LEN] = {"\0"};
+    strncpy(macStr, mac, BTRMGR_MAX_STR_LEN - 1);
+    btrMgr_RemoveChars(macStr, ':');
+    const char *pos = macStr;
+    const char *hexstring = macStr;
+    unsigned char *devMacPos = devMac;
+    while (*pos)
+    {
+        if (!((pos - hexstring) & 1))
+            sscanf(pos, "%02x", (unsigned int *)devMacPos++);
+        ++pos;
+    }
+    BTRMGRLOG_INFO("CM Mac :\n");
+    for (int i = 0; i < 6; i++)
+    {
+        BTRMGRLOG_INFO("0x%02x\n", *(devMac + i));
+    }
+}
 
 /* Static Function Definitions */
 static inline unsigned char
@@ -316,7 +417,76 @@ btrMgr_GetAgentActivated (
     return gIsAgentActivated;
 }
 
+#ifdef LE_MODE
+static void
+btrMgr_CheckBroadcastAvailability(
+    void
+) {
+#ifdef BUILD_FOR_PI
+    char lpui8stateBuff[BTRMGR_STR_LEN_MAX] = {'\0'};
+    BTRMGR_SysDiagChar_t   lenDiagElement = BTRMGR_SYS_DIAG_BLE_BROADCAST_STATUS;
 
+    if (eBTRMgrSuccess != BTRMGR_SD_GetData(ghBTRMgrSdHdl, lenDiagElement, lpui8stateBuff)) {
+        BTRMGRLOG_INFO("Error getting BLE.Broadcast RFC \n");
+        return;
+    }
+
+    if ((strcmp(lpui8stateBuff, "true") == 0)) {
+        gIsBroadcastEnable = TRUE;
+    }
+    else {
+        gIsBroadcastEnable = FALSE;
+        memset(lpui8stateBuff, '\0', sizeof(lpui8stateBuff));
+    }
+
+    BTRMGRLOG_INFO("Broadcast is : %s.\n", gIsBroadcastEnable ? "Enabled" : "Disabled");
+#endif
+
+#if 0
+    RFC_ParamData_t param = {0};
+    /* We shall make this api generic and macro defined tr181 params as we start to enable diff services based on RFC */
+    WDMP_STATUS status = getRFCParameter("BTRMGR", "Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Feature.BLE.Broadcast.Enable", &param);
+
+    if (status == WDMP_SUCCESS)
+    {
+        BTRMGRLOG_DEBUG("name = %s, type = %d, value = %s\n", param.name, param.type, param.value);
+
+        if (!strncmp(param.value, "true", strlen("true")))
+        {
+            gIsBroadcastEnable = TRUE;
+            BTRMGRLOG_INFO("BLE Broadcast is enabled.\n");
+        }
+        else
+        {
+            BTRMGRLOG_INFO("BLE Broadcast is NOT enabled.\n");
+            gIsBroadcastEnable = FALSE;
+        }
+    }
+    else
+    {
+        BTRMGRLOG_ERROR("getRFCParameter Failed : %s\n", getRFCErrorString(status));
+    }
+#endif
+}
+
+BTRMGR_Result_t
+BTRMGR_SetBroadcastState(
+    unsigned char aui8AdapterIdx,
+    unsigned char aui8State)
+{
+    gIsBroadcastEnable = ((aui8State == 0) ? FALSE : TRUE);
+    BTRMGRLOG_INFO("Broadcast is : %s.\n", gIsBroadcastEnable ? "Enabled" : "Disabled");
+    BTRMGR_SysDiagChar_t   lenDiagElement = BTRMGR_SYS_DIAG_BLE_BROADCAST_STATUS;
+
+    if (eBTRMgrSuccess != BTRMGR_SD_SetData(ghBTRMgrSdHdl, lenDiagElement, &aui8State)) {
+        return BTRMGR_RESULT_GENERIC_FAILURE;
+    }
+
+    return BTRMGR_RESULT_SUCCESS;
+}
+#endif
+
+#ifndef LE_MODE
 static void
 btrMgr_CheckAudioInServiceAvailability (
     void
@@ -346,7 +516,9 @@ btrMgr_CheckAudioInServiceAvailability (
     }
 #endif
 }
+#endif
 
+#ifndef LE_MODE
 static void
 btrMgr_CheckHidGamePadServiceAvailability (
     void
@@ -376,6 +548,7 @@ btrMgr_CheckHidGamePadServiceAvailability (
     }
 #endif
 }
+#endif
 
 static const char*
 btrMgr_GetDiscoveryDeviceTypeAsString (
@@ -997,6 +1170,9 @@ btrMgr_MapDeviceTypeFromCore (
     case enBTRCore_DC_Tile:
         type = BTRMGR_DEVICE_TYPE_TILE;
         break;
+    case enBTRCore_DC_XBB:
+        type = BTRMGR_DEVICE_TYPE_XBB;
+        break;
     case enBTRCore_DC_HID_Keyboard:
         type = BTRMGR_DEVICE_TYPE_HID;
         break;
@@ -1044,6 +1220,7 @@ btrMgr_MapDeviceOpFromDeviceType (
     case BTRMGR_DEVICE_TYPE_TABLET:
         devOpType = BTRMGR_DEVICE_OP_TYPE_AUDIO_INPUT;
         break;
+    case BTRMGR_DEVICE_TYPE_XBB:
     case BTRMGR_DEVICE_TYPE_TILE:
         devOpType = BTRMGR_DEVICE_OP_TYPE_LE;
         break;
@@ -1107,7 +1284,12 @@ btrMgr_MapDevstatusInfoToEventInfo (
         apstEventMessage->m_discoveredDevice.m_deviceType        = btrMgr_MapDeviceTypeFromCore(((stBTRCoreBTDevice*)p_StatusCB)->enDeviceType);
         apstEventMessage->m_discoveredDevice.m_rssi              = btrMgr_MapSignalStrengthToRSSI(((stBTRCoreBTDevice*)p_StatusCB)->i32RSSI);
         apstEventMessage->m_discoveredDevice.m_isPairedDevice    = btrMgr_GetDevPaired(apstEventMessage->m_discoveredDevice.m_deviceHandle);
-        apstEventMessage->m_discoveredDevice.m_isLowEnergyDevice = (apstEventMessage->m_discoveredDevice.m_deviceType==BTRMGR_DEVICE_TYPE_TILE)?1:0;//We shall make it generic later
+        if ((apstEventMessage->m_discoveredDevice.m_deviceType == BTRMGR_DEVICE_TYPE_TILE) ||
+            (apstEventMessage->m_discoveredDevice.m_deviceType == BTRMGR_DEVICE_TYPE_XBB)) {
+            apstEventMessage->m_discoveredDevice.m_isLowEnergyDevice = 1;
+        } else {
+            apstEventMessage->m_discoveredDevice.m_isLowEnergyDevice = 0;
+        }
 
         apstEventMessage->m_discoveredDevice.m_isDiscovered         = ((stBTRCoreBTDevice*)p_StatusCB)->bFound;
         apstEventMessage->m_discoveredDevice.m_isLastConnectedDevice= (ghBTRMgrDevHdlLastConnected == apstEventMessage->m_discoveredDevice.m_deviceHandle) ? 1 : 0;
@@ -1157,13 +1339,22 @@ btrMgr_MapDevstatusInfoToEventInfo (
                     strlen(((stBTRCoreDevStatusCBInfo*)p_StatusCB)->uuid) < BTRMGR_MAX_STR_LEN ? strlen(((stBTRCoreDevStatusCBInfo*)p_StatusCB)->uuid) : BTRMGR_MAX_STR_LEN - 1);
         }
     }
+    else if (type == BTRMGR_EVENT_BATTERY_INFO) {
+        strncpy(apstEventMessage->m_batteryInfo.m_uuid, ((stBTRCoreDevStatusCBInfo*)p_StatusCB)->uuid,
+                    strlen(((stBTRCoreDevStatusCBInfo*)p_StatusCB)->uuid) < BTRMGR_MAX_STR_LEN ? strlen(((stBTRCoreDevStatusCBInfo*)p_StatusCB)->uuid) : BTRMGR_MAX_STR_LEN - 1);
+        apstEventMessage->m_batteryInfo.m_deviceHandle      = ((stBTRCoreDevStatusCBInfo*)p_StatusCB)->deviceId;
+        apstEventMessage->m_batteryInfo.m_deviceType        = btrMgr_MapDeviceTypeFromCore(((stBTRCoreBTDevice*)p_StatusCB)->enDeviceType);
+        strncpy(apstEventMessage->m_batteryInfo.m_name, ((stBTRCoreDevStatusCBInfo*)p_StatusCB)->deviceName,
+                    strlen(((stBTRCoreDevStatusCBInfo*)p_StatusCB)->deviceName) < BTRMGR_NAME_LEN_MAX ? strlen (((stBTRCoreDevStatusCBInfo*)p_StatusCB)->deviceName) : BTRMGR_NAME_LEN_MAX - 1);
+    }
     else {
         apstEventMessage->m_pairedDevice.m_deviceHandle          = ((stBTRCoreDevStatusCBInfo*)p_StatusCB)->deviceId;
         apstEventMessage->m_pairedDevice.m_deviceType            = btrMgr_MapDeviceTypeFromCore(((stBTRCoreDevStatusCBInfo*)p_StatusCB)->eDeviceClass);
         apstEventMessage->m_pairedDevice.m_isLastConnectedDevice = (ghBTRMgrDevHdlLastConnected == apstEventMessage->m_pairedDevice.m_deviceHandle) ? 1 : 0;
 
-        if (apstEventMessage->m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_TILE) {
-            apstEventMessage->m_pairedDevice.m_isLowEnergyDevice     = 1;//We shall make it generic later
+        if ((apstEventMessage->m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_TILE) ||
+            (apstEventMessage->m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_XBB)) {
+            apstEventMessage->m_pairedDevice.m_isLowEnergyDevice = 1; // We shall make it generic later
         }
         else {
             apstEventMessage->m_pairedDevice.m_isLowEnergyDevice     = (((stBTRCoreDevStatusCBInfo*)p_StatusCB)->eDeviceType == enBTRCoreLE)?1:0;//We shall make it generic later
@@ -1179,6 +1370,7 @@ btrMgr_MapDevstatusInfoToEventInfo (
     return lenBtrMgrRet;
 }
 
+#ifndef LE_MODE
 static eBTRMgrRet
 btrMgr_StartCastingAudio (
     int                     outFileFd, 
@@ -1701,7 +1893,7 @@ btrMgr_StopReceivingAudio (
 
     return lenBtrMgrRet;
 }
-
+#endif
 
 
 static eBTRMgrRet
@@ -1840,7 +2032,7 @@ btrMgr_ConnectToDevice (
                 }
             }
             else {
-                BTRMGRLOG_DEBUG ("Succes Connect to this device - Confirmed - %llu\n", ahBTRMgrDevHdl);
+                BTRMGRLOG_DEBUG ("Succes Connect to this device - Confirmed - %llu DeviceType - %d\n", ahBTRMgrDevHdl,lenBTRCoreDeviceType);
 
                 if (lenBTRCoreDeviceType == enBTRCoreLE) {
                     gIsLeDeviceConnected = 1;
@@ -1855,11 +2047,11 @@ btrMgr_ConnectToDevice (
                     btrMgr_SetDevConnected(ahBTRMgrDevHdl, 1);
                     if (lbtriggerConnectCompleteEvt) {
                         BTRMGR_EventMessage_t lstEventMessage;
-                        memset(&lstEventMessage, 0, sizeof(lstEventMessage));
+                        MEMSET_S(&lstEventMessage, sizeof(lstEventMessage), 0, sizeof(lstEventMessage));
 
                         lstEventMessage.m_adapterIndex  = aui8AdapterIdx;
                         lstEventMessage.m_eventType     = BTRMGR_EVENT_DEVICE_CONNECTION_COMPLETE;
-                        memcpy(&lstEventMessage.m_pairedDevice, &gListOfPairedDevices.m_deviceProperty[i32PairDevIdx], sizeof(BTRMGR_PairedDevices_t));
+                        MEMCPY_S(&lstEventMessage.m_pairedDevice, sizeof(BTRMGR_PairedDevices_t), &gListOfPairedDevices.m_deviceProperty[i32PairDevIdx], sizeof(BTRMGR_PairedDevices_t));
 
                         if (gfpcBBTRMgrEventOut) {
                             gfpcBBTRMgrEventOut(lstEventMessage); /*  Post a callback */
@@ -1882,6 +2074,7 @@ btrMgr_ConnectToDevice (
     return lenBtrMgrRet;
 }
 
+#ifndef LE_MODE
 static eBTRMgrRet
 btrMgr_StartAudioStreamingOut (
     unsigned char                   aui8AdapterIdx,
@@ -2103,7 +2296,12 @@ btrMgr_StartAudioStreamingOut (
         lstEventMessage.m_pairedDevice.m_deviceHandle  = listOfPDevices.devices[i].tDeviceId;
         lstEventMessage.m_pairedDevice.m_deviceType    = btrMgr_MapDeviceTypeFromCore(listOfPDevices.devices[i].enDeviceType);
         lstEventMessage.m_pairedDevice.m_isConnected   = (btrMgr_IsDevConnected(listOfPDevices.devices[i].tDeviceId)) ? 1 : 0;
-        lstEventMessage.m_pairedDevice.m_isLowEnergyDevice = (lstEventMessage.m_pairedDevice.m_deviceType==BTRMGR_DEVICE_TYPE_TILE)?1:0;//will make it generic later
+        if ((lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_TILE) ||
+            (lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_XBB)) {
+            lstEventMessage.m_pairedDevice.m_isLowEnergyDevice = 1;
+        } else {
+            lstEventMessage.m_pairedDevice.m_isLowEnergyDevice = 0;
+        }
         strncpy(lstEventMessage.m_pairedDevice.m_name, listOfPDevices.devices[i].pcDeviceName, BTRMGR_NAME_LEN_MAX);
         strncpy(lstEventMessage.m_pairedDevice.m_deviceAddress, listOfPDevices.devices[i].pcDeviceAddress, BTRMGR_NAME_LEN_MAX);
 
@@ -2128,6 +2326,7 @@ btrMgr_StartAudioStreamingOut (
 
     return lenBtrMgrRet;
 }
+#endif
 
 static eBTRMgrRet
 btrMgr_AddPersistentEntry (
@@ -2227,10 +2426,132 @@ btrMgr_MapUUIDtoDiagElement(
     else if (!strcmp(aUUID, BTRMGR_DEVICE_MAC)) { lDiagChar = BTRMGR_SYS_DIAG_DEVICEMAC; }
     else if (!strcmp(aUUID, BTRMGR_COLUMBO_START)) { lDiagChar = BTRMGR_SYSDIAG_COLUMBO_START; }
     else if (!strcmp(aUUID, BTRMGR_COLUMBO_STOP)) { lDiagChar = BTRMGR_SYSDIAG_COLUMBO_STOP; }
+    else if (!strcmp(aUUID, BTRMGR_UUID_QR_CODE)) { lDiagChar = BTRMGR_SYS_DIAG_QR_CODE; }
+    else if (!strcmp(aUUID, BTRMGR_UUID_PROVISION_STATUS)) { lDiagChar = BTRMGR_SYS_DIAG_PROVISION_STATUS; }
+    else if (!strcmp(aUUID, BTRMGR_UUID_SIM_ICCID)) { lDiagChar = BTRMGR_SYS_DIAG_SIM_ICCID; }
+    else if (!strcmp(aUUID, BTRMGR_UUID_MODEM_IMEI)) { lDiagChar = BTRMGR_SYS_DIAG_MODEM_IMEI; }
+    else if (!strcmp(aUUID, BTRMGR_UUID_CELLULAR_SIGNAL_STRENGTH)) { lDiagChar = BTRMGR_SYS_DIAG_CELLULAR_SIGNAL_STRENGTH; }
+    else if (!strcmp(aUUID, BTRMGR_UUID_MESH_BACKHAUL_TYPE)) { lDiagChar = BTRMGR_SYS_DIAG_MESH_BACKHAUL_TYPE; }
+    else if (!strcmp(aUUID, BTRMGR_UUID_WIFI_BACKHAUL_STATS)) { lDiagChar = BTRMGR_SYS_DIAG_WIFI_BACKHAUL_STATS; }
     else { lDiagChar = BTRMGR_SYS_DIAG_UNKNOWN; }
 
     return lDiagChar;
 }
+
+#ifdef LE_MODE
+static gboolean BTRMGR_ConnectBatteryDevices(gpointer user_data)
+{
+    int rc;
+    BTRMGRLOG_INFO("In BTRMGR_ConnectBatteryDevices \n");
+
+    if (gBatteryConnectRetry <= BTRMGR_CONNECT_RETRY_ATTEMPTS) {
+        rc = btrMgr_ConnectToDevice(gDefaultAdapterContext.adapter_number, gBatteryDevHandle, BTRMGR_DEVICE_OP_TYPE_LE, 0, 1);
+        if (BTRMGR_RESULT_SUCCESS == rc) {
+            gXbbConnected = TRUE;
+            BTRMGRLOG_INFO ("Connected with Battery successfully\n");
+            return FALSE;
+        } else {
+            BTRMGRLOG_INFO ("Connection to Battery failed Retrying\n");
+            gBatteryConnectRetry++;
+        }
+    } else {
+        rc = BTRMGR_UnpairDevice(gDefaultAdapterContext.adapter_number, gBatteryDevHandle);
+        if (BTRMGR_RESULT_SUCCESS == rc) {
+            BTRMGRLOG_INFO ("Unpaired with Battery successfully\n");
+        } else {
+            BTRMGRLOG_INFO ("Unpairing failed\n");
+        }
+        rc = BTRMGR_StartDeviceDiscovery(gDefaultAdapterContext.adapter_number, BTRMGR_DEVICE_OP_TYPE_LE);
+
+        if (BTRMGR_RESULT_SUCCESS == rc) {
+            BTRMGRLOG_INFO (" Started Device Discovery for battery\n");
+        } else {
+            BTRMGRLOG_INFO ("Failed to start device discovery for battery\n");
+        }
+        g_timeout_add_seconds(BTRMGR_BATTERY_DISCOVERY_TIME_INTERVAL,BTRMGR_GetDiscoveredBatteryDevices,NULL);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+static gboolean BTRMGR_GetDiscoveredBatteryDevices(gpointer user_data)
+{
+    BTRMGR_DiscoveredDevicesList_t discoveredDevices;
+    int MinSignalLevel,rc,i,WaitIdx = 0;
+    gboolean InitCheck = FALSE,BatteryDeviceFound = FALSE;
+
+    BTRMGRLOG_INFO(">>>>>>> in handler %d <<<<< \n",gTimeoutSeconds);
+
+    gTimeoutSeconds = gTimeoutSeconds + BTRMGR_BATTERY_DISCOVERY_TIME_INTERVAL;
+
+    memset(&discoveredDevices, 0, sizeof(discoveredDevices));
+    rc = BTRMGR_GetDiscoveredDevices(gDefaultAdapterContext.adapter_number, &discoveredDevices);
+
+    for (i=0 ; i< discoveredDevices.m_numOfDevices; i++) {
+        if (discoveredDevices.m_deviceProperty[i].m_deviceType == BTRMGR_DEVICE_TYPE_XBB) {
+            BatteryDeviceFound = 1;
+            if (InitCheck == FALSE) {
+                MinSignalLevel = discoveredDevices.m_deviceProperty[i].m_signalLevel;
+                gBatteryDevHandle = discoveredDevices.m_deviceProperty[i].m_deviceHandle;
+                InitCheck = 1;
+                continue;
+             }
+
+             if (MinSignalLevel < discoveredDevices.m_deviceProperty[i].m_signalLevel) {
+                 MinSignalLevel = discoveredDevices.m_deviceProperty[i].m_signalLevel;
+                 gBatteryDevHandle = discoveredDevices.m_deviceProperty[i].m_deviceHandle;
+             }
+         }
+    }
+
+    if (BatteryDeviceFound == 1) {
+        rc = BTRMGR_PairDevice(gDefaultAdapterContext.adapter_number,gBatteryDevHandle);
+        if (BTRMGR_RESULT_SUCCESS == rc) {
+            BTRMGRLOG_INFO ("Paired with XBB successfully\n");
+        } else {
+            BTRMGRLOG_INFO ("Pairing with XBB failed\n");
+        }
+
+        BTRMGR_GetPairedDevices (gDefaultAdapterContext.adapter_number, &gListOfPairedDevices);
+
+        while(WaitIdx < BTRMGR_PAIRING_MAX_WAIT_TIME) {
+            if (1 == btrMgr_GetDevPaired(gBatteryDevHandle)) {
+                BTRMGRLOG_INFO ("Battery Device Paired/Connected successfully\n");
+                break;
+            } else {
+                sleep(1);
+                WaitIdx++;
+            }
+        }
+
+        if (WaitIdx == BTRMGR_PAIRING_MAX_WAIT_TIME) {
+            BTRMGRLOG_INFO ("Waited for 10 seconds pairing not success\n");
+        }
+
+        /* Considering the XBB is connected since the XBB will be connected
+         * on successful pairing.
+         * TODO : Make the code generic for all battery devices even if the devices
+         * was not connected after successful pairing based the callback received from
+         * lower layer.
+         */
+        if (btrMgr_GetDevPaired(gBatteryDevHandle) == 1) {
+            gXbbConnected = TRUE;
+        }
+    }
+
+    if (gXbbConnected == TRUE || gTimeoutSeconds >= BTRMGR_BATTERY_DISCOVERY_TIMEOUT) {
+        rc = BTRMGR_StopDeviceDiscovery(gDefaultAdapterContext.adapter_number, BTRMGR_DEVICE_OP_TYPE_LE);
+        if (BTRMGR_RESULT_SUCCESS != rc) {
+            BTRMGRLOG_INFO (" Stopped Device Discovery for XBB\n");
+        } else {
+            BTRMGRLOG_INFO ("Failed to stop device discovery for XBB\n");
+        }
+        return FALSE;
+    }
+
+    return TRUE;
+}
+#endif
 
 #if 0
 static void btrMgr_AddColumboGATTInfo(
@@ -2333,7 +2654,9 @@ BTRMGR_Init (
     /* Initialze all the database */
     MEMSET_S(&gDefaultAdapterContext, sizeof(gDefaultAdapterContext), 0, sizeof(gDefaultAdapterContext));
     MEMSET_S(&gListOfAdapters, sizeof(gListOfAdapters), 0, sizeof(gListOfAdapters));
+#ifndef LE_MODE
     MEMSET_S(&gstBTRMgrStreamingInfo, sizeof(gstBTRMgrStreamingInfo), 0, sizeof(gstBTRMgrStreamingInfo));
+#endif
     MEMSET_S(&gListOfPairedDevices, sizeof(gListOfPairedDevices), 0, sizeof(gListOfPairedDevices));
     MEMSET_S(&gstBtrCoreDevMediaInfo, sizeof(gstBtrCoreDevMediaInfo), 0, sizeof(gstBtrCoreDevMediaInfo));
     //gIsDiscoveryInProgress = 0;
@@ -2391,9 +2714,10 @@ BTRMGR_Init (
     /* Register for callback to process incoming connection requests */
     BTRCore_RegisterConnectionAuthenticationCb(ghBTRCoreHdl, btrMgr_ConnectionInAuthenticationCb, NULL);
 
+#ifndef LE_MODE
     /* Register for callback to process incoming media events */
     BTRCore_RegisterMediaStatusCb(ghBTRCoreHdl, btrMgr_MediaStatusCb, NULL);
-
+#endif
 
     /* Activate Agent on Init */
     if (!btrMgr_GetAgentActivated()) {
@@ -2423,8 +2747,13 @@ BTRMGR_Init (
         BTRMGRLOG_ERROR ("Could not initialize SD - SysDiag module\n");
     }
 
+#ifdef LE_MODE
+    btrMgr_CheckBroadcastAvailability();
+#else
     btrMgr_CheckAudioInServiceAvailability();
     btrMgr_CheckHidGamePadServiceAvailability();
+#endif
+
 #if 0
     // Set the beacon and start the advertisement
 
@@ -3363,7 +3692,11 @@ BTRMGR_PairDevice (
      *
      * Since HID is new device and to not to break the Audio devices, BTMGR specific Agent is registered only for HID devices.
      */
+#ifdef LE_MODE
+    if (lenBTRCoreDevTy != enBTRCoreHID && lenBTRCoreDevTy != enBTRCoreLE) {
+#else
     if (lenBTRCoreDevTy != enBTRCoreHID) {
+#endif
         if (btrMgr_GetAgentActivated()) {
             BTRMGRLOG_INFO ("De-Activate agent\n");
             if ((lenBtrCoreRet = BTRCore_UnregisterAgent(ghBTRCoreHdl)) != enBTRCoreSuccess) {
@@ -3479,15 +3812,21 @@ BTRMGR_UnpairDevice (
     lenBtrCoreRet = BTRCore_GetDeviceTypeClass(ghBTRCoreHdl, ahBTRMgrDevHdl, &lenBTRCoreDevTy, &lenBTRCoreDevCl);
     BTRMGRLOG_DEBUG ("Status = %d\t Device Type = %d\t Device Class = %x\n", lenBtrCoreRet, lenBTRCoreDevTy, lenBTRCoreDevCl);
 
-    if (btrMgr_GetAgentActivated()) {
-        BTRMGRLOG_INFO ("De-Activate agent\n");
-        if ((lenBtrCoreRet = BTRCore_UnregisterAgent(ghBTRCoreHdl)) != enBTRCoreSuccess) {
-            BTRMGRLOG_ERROR ("Failed to Deactivate Agent\n");
-            lenBtrMgrResult = BTRMGR_RESULT_GENERIC_FAILURE;
-        }
-        else {
-            btrMgr_SetAgentActivated(0);
-            ui8reActivateAgent = 1;
+
+#ifdef LE_MODE
+    if (lenBTRCoreDevTy != enBTRCoreHID && lenBTRCoreDevTy != enBTRCoreLE)
+#endif
+    {
+        if (btrMgr_GetAgentActivated()) {
+            BTRMGRLOG_INFO ("De-Activate agent\n");
+            if ((lenBtrCoreRet = BTRCore_UnregisterAgent(ghBTRCoreHdl)) != enBTRCoreSuccess) {
+                BTRMGRLOG_ERROR ("Failed to Deactivate Agent\n");
+                lenBtrMgrResult = BTRMGR_RESULT_GENERIC_FAILURE;
+            }
+            else {
+                btrMgr_SetAgentActivated(0);
+                ui8reActivateAgent = 1;
+            }
         }
     }
 
@@ -3609,11 +3948,14 @@ BTRMGR_GetPairedDevices (
                 strncpy(lpstBtrMgrPDevice->m_name,          lstBtrCoreListOfPDevices.devices[i].pcDeviceName,   (BTRMGR_NAME_LEN_MAX - 1));
                 strncpy(lpstBtrMgrPDevice->m_deviceAddress, lstBtrCoreListOfPDevices.devices[i].pcDeviceAddress,(BTRMGR_NAME_LEN_MAX - 1));
 
+                strncpy(lpstBtrMgrPDevice->m_deviceAddress, lstBtrCoreListOfPDevices.devices[i].pcDeviceAddress,strlen(lstBtrCoreListOfPDevices.devices[i].pcDeviceAddress)-1);
+
                 BTRMGRLOG_INFO ("Paired Device ID = %lld Connected = %d\n", lstBtrCoreListOfPDevices.devices[i].tDeviceId, lstBtrCoreListOfPDevices.devices[i].bDeviceConnected);
+                BTRMGRLOG_INFO("Dev Address = %s Dev Type = %d \n",lpstBtrMgrPDevice->m_deviceAddress,lpstBtrMgrPDevice->m_deviceType);
 
                 lpstBtrMgrPDevice->m_serviceInfo.m_numOfService = lstBtrCoreListOfPDevices.devices[i].stDeviceProfile.numberOfService;
                 for (j = 0; j < lstBtrCoreListOfPDevices.devices[i].stDeviceProfile.numberOfService; j++) {
-                    BTRMGRLOG_TRACE ("Profile ID = %u; Profile Name = %s\n", lstBtrCoreListOfPDevices.devices[i].stDeviceProfile.profile[j].uuid_value,
+                    BTRMGRLOG_INFO ("Profile ID = %u; Profile Name = %s\n", lstBtrCoreListOfPDevices.devices[i].stDeviceProfile.profile[j].uuid_value,
                                                                             lstBtrCoreListOfPDevices.devices[i].stDeviceProfile.profile[j].profile_name);
                     lpstBtrMgrPDevice->m_serviceInfo.m_profileInfo[j].m_uuid = lstBtrCoreListOfPDevices.devices[i].stDeviceProfile.profile[j].uuid_value;
                     STRCPY_S(lpstBtrMgrPDevice->m_serviceInfo.m_profileInfo[j].m_profile,sizeof(lpstBtrMgrPDevice->m_serviceInfo.m_profileInfo[j].m_profile), lstBtrCoreListOfPDevices.devices[i].stDeviceProfile.profile[j].profile_name);
@@ -4012,7 +4354,14 @@ BTRMGR_GetDeviceProperties (
                     pDeviceProperty->m_deviceHandle      = lstBtrCoreListOfPDevices.devices[i].tDeviceId;
                     pDeviceProperty->m_deviceType        = btrMgr_MapDeviceTypeFromCore(lstBtrCoreListOfPDevices.devices[i].enDeviceType);
                     pDeviceProperty->m_vendorID          = lstBtrCoreListOfPDevices.devices[i].ui32VendorId;
-                    pDeviceProperty->m_isLowEnergyDevice = (pDeviceProperty->m_deviceType==BTRMGR_DEVICE_TYPE_TILE)?1:0; //We shall make it generic later
+
+                    if ((pDeviceProperty->m_deviceType == BTRMGR_DEVICE_TYPE_TILE) ||
+                        (pDeviceProperty->m_deviceType == BTRMGR_DEVICE_TYPE_XBB)) {
+                        pDeviceProperty->m_isLowEnergyDevice = 1;
+                    } else {
+                        pDeviceProperty->m_isLowEnergyDevice = 0;
+                    }
+
                     pDeviceProperty->m_isPaired          = 1;
 
                     strncpy(pDeviceProperty->m_name,          lstBtrCoreListOfPDevices.devices[i].pcDeviceName,    (BTRMGR_NAME_LEN_MAX - 1));
@@ -4058,7 +4407,13 @@ BTRMGR_GetDeviceProperties (
                         pDeviceProperty->m_deviceHandle      = lstBtrCoreListOfSDevices.devices[i].tDeviceId;
                         pDeviceProperty->m_deviceType        = btrMgr_MapDeviceTypeFromCore(lstBtrCoreListOfSDevices.devices[i].enDeviceType);
                         pDeviceProperty->m_vendorID          = lstBtrCoreListOfSDevices.devices[i].ui32VendorId;
-                        pDeviceProperty->m_isLowEnergyDevice = (pDeviceProperty->m_deviceType==BTRMGR_DEVICE_TYPE_TILE)?1:0; //We shall make it generic later
+
+                         if ((pDeviceProperty->m_deviceType==BTRMGR_DEVICE_TYPE_TILE) ||
+                            (pDeviceProperty->m_deviceType==BTRMGR_DEVICE_TYPE_XBB)) {
+                            pDeviceProperty->m_isLowEnergyDevice = 1;
+                        } else {
+                            pDeviceProperty->m_isLowEnergyDevice = 0;
+                        }
 
                         strncpy(pDeviceProperty->m_name,          lstBtrCoreListOfSDevices.devices[i].pcDeviceName,    (BTRMGR_NAME_LEN_MAX - 1));
                         strncpy(pDeviceProperty->m_deviceAddress, lstBtrCoreListOfSDevices.devices[i].pcDeviceAddress, (BTRMGR_NAME_LEN_MAX - 1));
@@ -4111,7 +4466,7 @@ BTRMGR_GetDeviceProperties (
     return lenBtrMgrResult;
 }
 
-
+#ifndef LE_MODE
 BTRMGR_Result_t
 BTRMGR_StartAudioStreamingOut_StartUp (
     unsigned char                   aui8AdapterIdx,
@@ -4156,10 +4511,10 @@ BTRMGR_StartAudioStreamingOut_StartUp (
                 if (isConnected && lDeviceHandle) {
                     ghBTRMgrDevHdlLastConnected = lDeviceHandle;
                     if(strcmp(lstPersistentData.profileList[i32ProfileIdx].profileId, BTRMGR_A2DP_SINK_PROFILE_ID) == 0) {
-                        char                    lPropValue[BTRMGR_LE_STR_LEN_MAX] = {'\0'};
-                         BTRMGR_SysDiagChar_t   lenDiagElement = BTRMGR_SYS_DIAG_POWERSTATE;
+                        char                   lPropValue[BTRMGR_LE_STR_LEN_MAX] = {'\0'};
+                        BTRMGR_SysDiagChar_t   lenDiagElement = BTRMGR_SYS_DIAG_POWERSTATE;
 
-                        if (eBTRMgrSuccess != BTRMGR_SysDiag_GetData(ghBTRMgrSdHdl, lenDiagElement, lPropValue)) {
+                        if (eBTRMgrSuccess != BTRMGR_SD_GetData(ghBTRMgrSdHdl, lenDiagElement, lPropValue)) {
                             gIsAudOutStartupInProgress = BTRMGR_STARTUP_AUD_UNKNOWN;
                             BTRMGRLOG_ERROR("Could not get diagnostic data\n");
                             lenBtrMgrResult = BTRMGR_RESULT_GENERIC_FAILURE;
@@ -4613,7 +4968,7 @@ BTRMGR_IsAudioStreamingIn (
 
     return lenBtrMgrRet;
 }
-
+#endif
 BTRMGR_Result_t
 BTRMGR_SetEventResponse (
     unsigned char           aui8AdapterIdx,
@@ -4668,12 +5023,14 @@ BTRMGR_SetEventResponse (
             gAcceptConnection = 1;
         }
         break;
+#ifndef LE_MODE
     case BTRMGR_EVENT_RECEIVED_EXTERNAL_PLAYBACK_REQUEST:
         if (apstBTRMgrEvtRsp->m_eventResp && apstBTRMgrEvtRsp->m_deviceHandle) {
             BTRMGR_DeviceOperationType_t    stream_pref = BTRMGR_DEVICE_OP_TYPE_AUDIO_INPUT;
             lenBtrMgrResult = BTRMGR_StartAudioStreamingIn(aui8AdapterIdx, apstBTRMgrEvtRsp->m_deviceHandle, stream_pref);   
         }
         break;
+#endif
     case BTRMGR_EVENT_DEVICE_FOUND:
         break;
     case BTRMGR_EVENT_DEVICE_OP_INFORMATION:
@@ -4691,7 +5048,7 @@ BTRMGR_SetEventResponse (
     return lenBtrMgrResult;
 }
 
-
+#ifndef LE_MODE
 BTRMGR_Result_t
 BTRMGR_MediaControl (
     unsigned char                 aui8AdapterIdx,
@@ -5532,6 +5889,7 @@ BTRMGR_SelectMediaElement (
 
     return lenBtrMgrResult;
 }
+#endif
 
 
 const char*
@@ -5576,11 +5934,13 @@ BTRMGR_GetDeviceTypeAsString (
         return "LE TILE";
     else if ((type == BTRMGR_DEVICE_TYPE_HID) || (type == BTRMGR_DEVICE_TYPE_HID_GAMEPAD))
         return "HUMAN INTERFACE DEVICE";
+    else if (type == BTRMGR_DEVICE_TYPE_XBB)
+        return "XBB";
     else
         return "UNKNOWN DEVICE";
 }
 
-
+#ifndef LE_MODE
 BTRMGR_Result_t
 BTRMGR_SetAudioInServiceState (
     unsigned char   aui8AdapterIdx,
@@ -5608,6 +5968,7 @@ BTRMGR_SetHidGamePadServiceState (
     }
     return BTRMGR_RESULT_SUCCESS;
 }
+#endif
 
 BTRMGR_Result_t
 BTRMGR_GetLimitBeaconDetection (
@@ -5925,11 +6286,34 @@ BTRMGR_LE_StartAdvertisement (
     unsigned short lManfId = 0;
     unsigned char laDeviceDetails[BTRMGR_DEVICE_COUNT_MAX] = {'\0'};
     unsigned char lManfType;
+    char lAdvtBeaconName[BTRMGR_NAME_LEN_MAX + 16] = {'\0'};
+    char lPropertyValue[BTRMGR_NAME_LEN_MAX] = {'\0'};
+
+    if (BTRMGR_SysDiagInfo(0, BTRMGR_SYSTEM_ID_UUID, lPropertyValue, BTRMGR_LE_OP_READ_VALUE) == BTRMGR_RESULT_SUCCESS)
+    {
+       if (!lPropertyValue[0])
+       {
+            BTRMGRLOG_WARN("Empty CM Mac address, use default beacon Name. \n");
+            snprintf(lAdvtBeaconName, 4, "XLE");
+       }
+       else
+       {
+            btrMgr_RemoveChars(lPropertyValue, ':');
+            btrMgr_SetCMMac(pstBTMGR_LeCustomAdvt->device_mac, lPropertyValue);
+            snprintf(lAdvtBeaconName, BTRMGR_NAME_LEN_MAX + 16, "XLE_%s", lPropertyValue);
+       }
+    }
+    else
+    {
+       BTRMGRLOG_WARN("Unable to get CM Mac address, use default beacon Name. \n");
+       snprintf(lAdvtBeaconName, 4, "XLE");
+    }
 
     /* Parse the adv data  */
 
-    /* Set advertisement type */
-    BTRCore_SetAdvertisementType(ghBTRCoreHdl, lAdvtType);
+    /* Set advertisement Info */
+    BTRMGRLOG_INFO("Adv Type : %s, Adv name :%s \n", lAdvtType, lAdvtBeaconName);
+    BTRCore_SetAdvertisementInfo(ghBTRCoreHdl, lAdvtType, lAdvtBeaconName);
 
     /* Parse and set the services supported by the device */
     lLenServiceUUID = (int)pstBTMGR_LeCustomAdvt->len_comcastflags;
@@ -5945,11 +6329,13 @@ BTRMGR_LE_StartAdvertisement (
             lenBtrMgrResult = BTRMGR_RESULT_INVALID_INPUT;
         }
 
+#ifndef RBUS_RPC_ENABLED
         lu16UUID = ((unsigned short)pstBTMGR_LeCustomAdvt->rdk_diag_UUID_HI << 8) | (unsigned short)pstBTMGR_LeCustomAdvt->rdk_diag_UUID_LO;
         snprintf(lUUID, sizeof(lUUID), "%x", lu16UUID);
         if (enBTRCoreSuccess != BTRCore_SetServiceUUIDs(ghBTRCoreHdl, lUUID)) {
             lenBtrMgrResult = BTRMGR_RESULT_INVALID_INPUT;
         }
+#endif
     }
 
     /* Parse and set the manufacturer specific data for the device */
@@ -5967,12 +6353,18 @@ BTRMGR_LE_StartAdvertisement (
     laDeviceDetails[index + 1] = pstBTMGR_LeCustomAdvt->device_model & 0xF;
     laDeviceDetails[index] = (pstBTMGR_LeCustomAdvt->device_model >> 8) & 0xF;
     index += sizeof(pstBTMGR_LeCustomAdvt->device_model);
-
+#ifndef RBUS_RPC_ENABLED
     for (int count = 0; count < BTRMGR_DEVICE_MAC_LEN; count++) {
         laDeviceDetails[index] = pstBTMGR_LeCustomAdvt->device_mac[count];
         index += 1;
     }
+#else
+    for (int count = 0; count < BTRMGR_SERIAL_NUM_LEN; count++) {
+         laDeviceDetails[index] = pstBTMGR_LeCustomAdvt->serial_number[count];
+         index += 1;
+    }
 
+#endif
     BTRCore_SetManufacturerData(ghBTRCoreHdl, lManfId, laDeviceDetails, lLenManfData);
 
     /* Set the Tx Power */
@@ -6092,8 +6484,25 @@ BTRMGR_LE_SetServiceInfo (
 ) {
     BTRMGR_Result_t lenBtrMgrResult = BTRMGR_RESULT_SUCCESS;
 
+    BTRMGRLOG_INFO("Calling BTRCore_SetServiceInfo\n");
     if (enBTRCoreSuccess != BTRCore_SetServiceInfo(ghBTRCoreHdl, aUUID, (BOOLEAN)aServiceType)) {
         BTRMGRLOG_ERROR("Could not add service info\n");
+        lenBtrMgrResult = BTRMGR_RESULT_GENERIC_FAILURE;
+    }
+
+    return lenBtrMgrResult;
+}
+
+BTRMGR_Result_t
+BTRMGR_LE_RemoveServiceInfo(
+    unsigned char aui8AdapterIdx,
+    char *aUUID)
+{
+    BTRMGR_Result_t lenBtrMgrResult = BTRMGR_RESULT_SUCCESS;
+
+    BTRMGRLOG_INFO("Calling BTRCore_RemoveServiceInfo\n");
+    if (enBTRCoreSuccess != BTRCore_RemoveServiceInfo(ghBTRCoreHdl, aUUID)) {
+        BTRMGRLOG_ERROR("Could not remove service info\n");
         lenBtrMgrResult = BTRMGR_RESULT_GENERIC_FAILURE;
     }
 
@@ -6111,6 +6520,7 @@ BTRMGR_LE_SetGattInfo (
 ) {
     BTRMGR_Result_t lenBtrMgrResult = BTRMGR_RESULT_SUCCESS;
 
+    BTRMGRLOG_INFO("Calling BTRCore_SetGatInfo\n");
     if (enBTRCoreSuccess != BTRCore_SetGattInfo(ghBTRCoreHdl, aParentUUID, aCharUUID, aFlags, aValue, aElement)) {
         BTRMGRLOG_ERROR("Could not add gatt info\n");
         lenBtrMgrResult = BTRMGR_RESULT_GENERIC_FAILURE;
@@ -6175,10 +6585,11 @@ BTRMGR_SysDiagInfo(
     }
 
     lenDiagElement = btrMgr_MapUUIDtoDiagElement(apDiagElement);
+    BTRMGRLOG_INFO("Printing lenDiagElement = %d apDiagElement = %s\n",lenDiagElement,apDiagElement);
 
     if ((BTRMGR_SYS_DIAG_BEGIN < (BTRMGR_SysDiagChar_t)lenDiagElement) && (BTRMGR_SYS_DIAG_END > (BTRMGR_SysDiagChar_t)lenDiagElement)) {
         if (BTRMGR_LE_OP_READ_VALUE == aOpType) {
-            if (eBTRMgrSuccess != BTRMGR_SysDiag_GetData(ghBTRMgrSdHdl, lenDiagElement, lPropValue)) {
+            if (eBTRMgrSuccess != BTRMGR_SD_GetData(ghBTRMgrSdHdl, lenDiagElement, lPropValue)) {
                 BTRMGRLOG_ERROR("Could not get diagnostic data\n");
                 lenBtrMgrResult = BTRMGR_RESULT_GENERIC_FAILURE;
             }
@@ -6251,7 +6662,7 @@ BTRMGR_ConnectToWifi(
         return BTRMGR_RESULT_INVALID_INPUT;
     }
 
-    lenBtrMgrResult = BTRMGR_SysDiag_ConnectToWifi(ghBTRMgrSdHdl, apSSID, apPassword, aSecMode);
+    lenBtrMgrResult = BTRMGR_SD_ConnectToWifi(ghBTRMgrSdHdl, apSSID, apPassword, aSecMode);
 
     return lenBtrMgrResult;
 }
@@ -6322,10 +6733,11 @@ static gboolean
 btrMgr_ConnPwrStChangeTimerCb (
     gpointer gptr
 ) {
+#ifndef LE_MODE
     unsigned char lui8AdapterIdx = 0;
-
+#endif
     BTRMGRLOG_DEBUG ("CB context Invoked for btrMgr_ConnPwrStChangeTimerCb || TimeOutReference - %u\n", gConnPwrStChangeTimeOutRef);
-
+#ifndef LE_MODE
     if (gptr) {
         lui8AdapterIdx = *(unsigned char*)gptr;
     } else {
@@ -6337,11 +6749,11 @@ btrMgr_ConnPwrStChangeTimerCb (
     if (BTRMGR_StartAudioStreamingOut_StartUp(lui8AdapterIdx, BTRMGR_DEVICE_OP_TYPE_AUDIO_OUTPUT) != BTRMGR_RESULT_SUCCESS) {
         BTRMGRLOG_ERROR ("ConnPwrStChange - BTRMGR_StartAudioStreamingOut_StartUp Failed!\n");
     }
-
+#endif
     return FALSE;
 }
 
-
+#ifndef LE_MODE
 static eBTRMgrRet
 btrMgr_ACDataReadyCb (
     void*           apvAcDataBuf,
@@ -6451,7 +6863,7 @@ btrMgr_SIStatusCb (
 
     return leBtrMgrSiRet;
 }
-
+#endif
 
 static eBTRMgrRet
 btrMgr_SDStatusCb (
@@ -6461,7 +6873,9 @@ btrMgr_SDStatusCb (
     eBTRMgrRet           leBtrMgrSdRet = eBTRMgrFailure;
 
     if ((apstBtrMgrSdStatus != NULL) &&
+#ifndef LE_MODE
         (gIsAudOutStartupInProgress != BTRMGR_STARTUP_AUD_INPROGRESS) &&
+#endif
         (apstBtrMgrSdStatus->enSysDiagChar == BTRMGR_SYS_DIAG_POWERSTATE) &&
         !strncmp(apstBtrMgrSdStatus->pcSysDiagRes, BTRMGR_SYS_DIAG_PWRST_ON, strlen(BTRMGR_SYS_DIAG_PWRST_ON))) {
 
@@ -6533,7 +6947,9 @@ btrMgr_DeviceStatusCb (
             break;
         case enBTRCoreDevStConnected:               /*  notify user device back   */
             if (enBTRCoreDevStLost == p_StatusCB->eDevicePrevState || enBTRCoreDevStPaired == p_StatusCB->eDevicePrevState) {
+#ifndef LE_MODE
                 if (gIsAudOutStartupInProgress != BTRMGR_STARTUP_AUD_INPROGRESS) {
+#endif
                     unsigned char doPostCheck = 0;
                     btrMgr_MapDevstatusInfoToEventInfo ((void*)p_StatusCB, &lstEventMessage, BTRMGR_EVENT_DEVICE_FOUND);
 
@@ -6555,6 +6971,14 @@ btrMgr_DeviceStatusCb (
                         lstEventMessage.m_pairedDevice.m_deviceType = BTRMGR_DEVICE_TYPE_HID ;
                         btrMgr_SetDevConnected(lstEventMessage.m_pairedDevice.m_deviceHandle, 1);
                     }
+#ifdef LE_MODE
+                    else if (lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_UNKNOWN) {
+                              btrMgr_SetDevConnected(lstEventMessage.m_pairedDevice.m_deviceHandle, 1);
+                              lstEventMessage.m_eventType = BTRMGR_EVENT_DEVICE_CONNECTION_COMPLETE;
+                    }
+#endif
+
+                    BTRMGRLOG_INFO(">>>> Event Device Type - %d p_StatusCB->eDeviceType - %d <<<<<",lstEventMessage.m_pairedDevice.m_deviceType,p_StatusCB->eDeviceType);
 
                     if (gfpcBBTRMgrEventOut) {
                         gfpcBBTRMgrEventOut(lstEventMessage);  /* Post a callback */
@@ -6563,7 +6987,9 @@ btrMgr_DeviceStatusCb (
                     if (doPostCheck) {
                         btrMgr_PostCheckDiscoveryStatus (0, BTRMGR_DEVICE_OP_TYPE_AUDIO_OUTPUT);
                     }
+#ifndef LE_MODE
                 }
+#endif
             }
             else if (enBTRCoreDevStInitialized != p_StatusCB->eDevicePrevState) {
                 btrMgr_MapDevstatusInfoToEventInfo ((void*)p_StatusCB, &lstEventMessage, BTRMGR_EVENT_DEVICE_CONNECTION_COMPLETE);
@@ -6584,11 +7010,11 @@ btrMgr_DeviceStatusCb (
                         BTRMGRLOG_WARN ("\n Sending Event for HID ");
                         btrMgr_SetDevConnected(lstEventMessage.m_pairedDevice.m_deviceHandle, 1);
                     }
-                    else if (lstEventMessage.m_pairedDevice.m_deviceType != BTRMGR_DEVICE_TYPE_TILE) {
+                    else if ((lstEventMessage.m_pairedDevice.m_deviceType != BTRMGR_DEVICE_TYPE_TILE) &&
+                        (lstEventMessage.m_pairedDevice.m_deviceType != BTRMGR_DEVICE_TYPE_XBB)) {
                         btrMgr_SetDevConnected(lstEventMessage.m_pairedDevice.m_deviceHandle, 1);
                         ghBTRMgrDevHdlLastConnected = lstEventMessage.m_pairedDevice.m_deviceHandle;
                     }
-
 
                     if (gfpcBBTRMgrEventOut) {
                         gfpcBBTRMgrEventOut(lstEventMessage);  /* Post a callback */
@@ -6610,7 +7036,8 @@ btrMgr_DeviceStatusCb (
                 }
 
                 BTRMGRLOG_INFO ("lstEventMessage.m_pairedDevice.m_deviceType = %d\n", lstEventMessage.m_pairedDevice.m_deviceType);
-                if (lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_TILE) {
+                if ((lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_TILE) ||
+                    (lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_XBB)) {
                     /* update the flags as the LE device is NOT Connected */
                     gIsLeDeviceConnected = 0;
                 }
@@ -6703,7 +7130,8 @@ btrMgr_DeviceStatusCb (
             }
             break;
         case enBTRCoreDevStOpReady:
-            if (btrMgr_MapDeviceTypeFromCore(p_StatusCB->eDeviceClass) == BTRMGR_DEVICE_TYPE_TILE) {
+            if ((btrMgr_MapDeviceTypeFromCore(p_StatusCB->eDeviceClass) == BTRMGR_DEVICE_TYPE_TILE) ||
+                (btrMgr_MapDeviceTypeFromCore(p_StatusCB->eDeviceClass) == BTRMGR_DEVICE_TYPE_XBB)) {
                 MEMSET_S(lstEventMessage.m_deviceOpInfo.m_deviceAddress, BTRMGR_NAME_LEN_MAX, '\0', BTRMGR_NAME_LEN_MAX);
                 MEMSET_S(lstEventMessage.m_deviceOpInfo.m_name, BTRMGR_NAME_LEN_MAX, '\0', BTRMGR_NAME_LEN_MAX);
                 MEMSET_S(lstEventMessage.m_deviceOpInfo.m_uuid, BTRMGR_MAX_STR_LEN, '\0', BTRMGR_MAX_STR_LEN);
@@ -6720,6 +7148,7 @@ btrMgr_DeviceStatusCb (
             }
             break;
         case enBTRCoreDevStOpInfo:
+            BTRMGRLOG_INFO(">>>>> %d <<<<\n",(BTRMGR_LeOp_t)p_StatusCB->eCoreLeOper);
             if (btrMgr_MapDeviceTypeFromCore(p_StatusCB->eDeviceClass) == BTRMGR_DEVICE_TYPE_TILE) {
                 MEMSET_S(lstEventMessage.m_deviceOpInfo.m_deviceAddress, BTRMGR_NAME_LEN_MAX, '\0', BTRMGR_NAME_LEN_MAX);
                 MEMSET_S(lstEventMessage.m_deviceOpInfo.m_name, BTRMGR_NAME_LEN_MAX, '\0', BTRMGR_NAME_LEN_MAX);
@@ -6733,6 +7162,23 @@ btrMgr_DeviceStatusCb (
                 /* Post a callback */
                 if (gfpcBBTRMgrEventOut) {
                     gfpcBBTRMgrEventOut(lstEventMessage);
+                }
+            }
+            else if (btrMgr_MapDeviceTypeFromCore(p_StatusCB->eDeviceClass) == BTRMGR_DEVICE_TYPE_XBB) {
+                if (BTRMGR_LE_OP_READ_VALUE == (BTRMGR_LeOp_t)p_StatusCB->eCoreLeOper) {
+                    BTRMGRLOG_INFO("Battery Notification value : %s \n",p_StatusCB->devOpResponse);
+                    btrMgr_MapDevstatusInfoToEventInfo((void*)p_StatusCB, &lstEventMessage, BTRMGR_EVENT_BATTERY_INFO);
+                    MEMSET_S(lstEventMessage.m_batteryInfo.m_notifyData, BTRMGR_MAX_DEV_OP_DATA_LEN, '\0', BTRMGR_MAX_DEV_OP_DATA_LEN);
+
+                    strncpy(lstEventMessage.m_batteryInfo.m_notifyData, p_StatusCB->devOpResponse,
+                            strlen(p_StatusCB->devOpResponse) < BTRMGR_MAX_DEV_OP_DATA_LEN ? strlen(p_StatusCB->devOpResponse) : BTRMGR_MAX_DEV_OP_DATA_LEN - 1);
+
+                    /* Post a callback */
+                    if (gfpcBBTRMgrEventOut) {
+                        gfpcBBTRMgrEventOut(lstEventMessage);
+                    }
+                } else if (BTRMGR_LE_OP_START_NOTIFY == (BTRMGR_LeOp_t)p_StatusCB->eCoreLeOper) {
+                    BTRMGRLOG_INFO("Triggered start notify for UUID : %s \n",p_StatusCB->uuid);
                 }
             }
             else if (BTRMGR_LE_OP_READ_VALUE == (BTRMGR_LeOp_t)p_StatusCB->eCoreLeOper) {
@@ -6765,6 +7211,32 @@ btrMgr_DeviceStatusCb (
                     gfpcBBTRMgrEventOut(lstEventMessage);
                 }
             }
+            else if (BTRMGR_LE_OP_START_NOTIFY == (BTRMGR_LeOp_t)p_StatusCB->eCoreLeOper)
+            {
+
+                BTRMGRLOG_TRACE("Start Notify uuid : %s\n", p_StatusCB->uuid);
+
+                // Is it provision notify?
+                if (!g_strcmp0(BTRMGR_UUID_PROVISION_STATUS, p_StatusCB->uuid))
+                {
+                    BTRMGRLOG_TRACE("Start Notify for privision status.\n");
+                    gProvisionNotifyTimerHdl = g_timeout_add_seconds(5, btrMgr_ProvisionNotifyUpdateCb, p_StatusCB->uuid);
+                    BTRMGRLOG_TRACE("Add provision notify timer ID : %d\n", gProvisionNotifyTimerHdl);
+                }
+                else
+                {
+                    BTRMGRLOG_TRACE("No corresponding action for the notify!\n");
+                }
+            }
+            else if (BTRMGR_LE_OP_STOP_NOTIFY == (BTRMGR_LeOp_t)p_StatusCB->eCoreLeOper)
+            {
+                if (!g_strcmp0(BTRMGR_UUID_PROVISION_STATUS, p_StatusCB->uuid) && gProvisionNotifyTimerHdl != 0)
+                {
+                    g_source_remove(gProvisionNotifyTimerHdl);
+                    BTRMGRLOG_TRACE("Stop Notify for provision uuid : %s.\n", p_StatusCB->uuid);
+                    gProvisionNotifyTimerHdl = 0;
+                }
+            }
             else {
             }
             break;
@@ -6776,6 +7248,29 @@ btrMgr_DeviceStatusCb (
     return lenBtrCoreRet;
 }
 
+static gboolean 
+btrMgr_ProvisionNotifyUpdateCb(gpointer usrData)
+{
+    char lPropertyValue[BTRMGR_MAX_STR_LEN] = {'\0'};
+    BTRMGR_SysDiagInfo(0, (char *)usrData, lPropertyValue, BTRMGR_LE_OP_READ_VALUE);
+    BTRMGRLOG_TRACE("Read value from sysdiag in notify : %s\n", lPropertyValue);
+
+    // for testing
+    static int num = 11;
+    static char lPropertyValueTest[BTRMGR_MAX_STR_LEN] = "";
+    snprintf(lPropertyValueTest, sizeof(lPropertyValueTest), "%d", num++);
+    BTRMGR_LE_SetGattPropertyValue(0, (char *)usrData, lPropertyValueTest, BTRMGR_LE_PROP_CHAR);
+
+    /* Add condition to notify only if different from the last */
+    if (strncmp(gPrePropertyValue, lPropertyValue, BTRMGR_MAX_STR_LEN - 1))
+    {
+        // after testing, enable here, and delete the test code!!!
+        // BTRMGR_LE_SetGattPropertyValue(0, (char *) usrData, lPropertyValue, BTRMGR_LE_PROP_CHAR);
+        strncpy(gPrePropertyValue, lPropertyValue, BTRMGR_MAX_STR_LEN - 1);
+    }
+
+    return G_SOURCE_CONTINUE;
+}
 
 static enBTRCoreRet
 btrMgr_DeviceDiscoveryCb (
@@ -6905,7 +7400,19 @@ btrMgr_ConnectionInIntimationCb (
     }
 
     lBtrMgrDevType = btrMgr_MapDeviceTypeFromCore(apstConnCbInfo->stFoundDevice.enDeviceType);
-    if(! ((BTRMGR_DEVICE_TYPE_HID == lBtrMgrDevType) || (BTRMGR_DEVICE_TYPE_HID_GAMEPAD == lBtrMgrDevType ))) {
+    BTRMGRLOG_INFO("Printing lBtrMgrDevType = %d",lBtrMgrDevType);
+#ifdef LE_MODE
+    /* checking on to identify the correct flag to differentiate between smart phone settings call back or from app */
+    if( (TRUE == gIsDeviceAdvertising) &&
+        ((BTRMGR_DEVICE_TYPE_SMARTPHONE == lBtrMgrDevType) || (BTRMGR_DEVICE_TYPE_TABLET == lBtrMgrDevType) ||
+        (BTRMGR_DEVICE_TYPE_UNKNOWN == lBtrMgrDevType)) ) {
+        BTRMGRLOG_INFO ("Accept Incoming Connection for LE !\n");
+        *api32ConnInIntimResp = 1;
+        return lenBtrCoreRet;
+    }
+#endif
+
+    if(!((BTRMGR_DEVICE_TYPE_HID == lBtrMgrDevType) || (BTRMGR_DEVICE_TYPE_HID_GAMEPAD == lBtrMgrDevType))) {
         if (!gIsAudioInEnabled) {
             BTRMGRLOG_WARN ("Incoming Connection Rejected - BTR AudioIn is currently Disabled!\n");
             *api32ConnInIntimResp = 0;
@@ -7027,6 +7534,16 @@ btrMgr_ConnectionInAuthenticationCb (
     if (apstConnCbInfo->stKnownDevice.enDeviceType == enBTRCore_DC_SmartPhone ||
         apstConnCbInfo->stKnownDevice.enDeviceType == enBTRCore_DC_Tablet) {
 
+#ifdef LE_MODE
+        if(TRUE == gIsDeviceAdvertising)
+        {
+            BTRMGRLOG_INFO ("Accept Incoming Connection form BT SmartPhone/Tablet \n");
+            *api32ConnInAuthResp = 1;
+            btrMgr_PostCheckDiscoveryStatus (lui8AdapterIdx, lBtrMgrDevType);
+            return lenBtrCoreRet;
+        }
+#endif
+
         if (!gIsAudioInEnabled) {
             BTRMGRLOG_WARN ("Incoming Connection Rejected - BTR AudioIn is currently Disabled!\n");
             *api32ConnInAuthResp = 0;
@@ -7104,8 +7621,9 @@ btrMgr_ConnectionInAuthenticationCb (
         if (btrMgr_GetDevPaired(apstConnCbInfo->stKnownDevice.tDeviceId) && (apstConnCbInfo->stKnownDevice.tDeviceId == ghBTRMgrDevHdlLastConnected)) {
 
             BTRMGRLOG_DEBUG ("Paired - Last Connected device...\n");
-
+#ifndef LE_MODE
             if (gIsAudOutStartupInProgress != BTRMGR_STARTUP_AUD_INPROGRESS) {
+#endif
                 BTRMGR_EventMessage_t lstEventMessage;
 
                 MEMSET_S(&lstEventMessage, sizeof(lstEventMessage), 0, sizeof(lstEventMessage));
@@ -7126,7 +7644,9 @@ btrMgr_ConnectionInAuthenticationCb (
 
                     gEventRespReceived = 0;
                 }
+#ifndef LE_MODE
             }
+#endif
 
             BTRMGRLOG_WARN ("Incoming Connection accepted\n");
             *api32ConnInAuthResp = 1;
@@ -7201,7 +7721,7 @@ btrMgr_ConnectionInAuthenticationCb (
     return lenBtrCoreRet;
 }
 
-
+#ifndef LE_MODE
 static enBTRCoreRet
 btrMgr_MediaStatusCb (
     stBTRCoreMediaStatusCBInfo*  mediaStatusCB,
@@ -7446,5 +7966,395 @@ btrMgr_MediaStatusCb (
 
     return lenBtrCoreRet;
 }
+#endif
 
+#ifdef LE_MODE
+BTRMGR_Result_t
+BTRMGR_SetLTEServiceState (
+    unsigned char   aui8AdapterIdx,
+    unsigned char   aui8State
+) {
+    int rc;
+
+    if(aui8State == 255) {
+        gCellularModemTstOverride = FALSE;
+    } else {
+        gCellularModemTstOverride = TRUE;
+        gCellularModemIsOnline = ((aui8State == 0) ? FALSE : TRUE);
+        BTRMGRLOG_INFO("LTE Service is : %s.\n", gCellularModemIsOnline ? "Enabled" : "Disabled");
+    }
+
+    if (gIsDeviceAdvertising == TRUE) {
+        rc = BTRMGR_LE_StopAdvertisement(0);
+        if (rc == BTRMGR_RESULT_SUCCESS) {
+            sleep(10);
+            BTRMGRLOG_INFO("Stopping advertisement Success\n");
+        }
+        else {
+            BTRMGRLOG_INFO("Stopping advertisement Failed\n");
+        }
+
+    }
+
+    return BTRMGR_RESULT_SUCCESS;
+}
+
+BTRMGR_Result_t
+BTRMGR_StartLEDeviceActivation (
+    void
+) {
+    if (!gIsBroadcastEnable)
+    {
+        BTRMGRLOG_INFO("Broadcast is NOT enabled, unable to active the device. \n");
+        return BTRMGR_RESULT_GENERIC_FAILURE;
+    }
+
+    BTRMGR_Result_t  rc = BTRMGR_RESULT_SUCCESS;
+    char lPropertyValue[BTRMGR_MAX_STR_LEN] = {"\0"};
+    char modelNumber[BTRMGR_STR_LEN] = {"\0"};
+    char serialNumber[BTRMGR_STR_LEN] = {"\0"};
+    char deviceMac[BTRMGR_STR_LEN] = {"\0"};
+    char ImeiNumber[BTRMGR_STR_LEN] = {"\0"};
+    unsigned char discoverable_status = 0;
+    int timeout = 0;
+    BTRMGR_LeCustomAdvertisement_t stCustomAdv;
+    memset(&stCustomAdv, 0, sizeof(BTRMGR_LeCustomAdvertisement_t));
+
+    stCustomAdv.len_flags           = 0x02;
+    stCustomAdv.type_flags          = 0x01;
+    stCustomAdv.val_flags           = 0x06;
+    stCustomAdv.len_comcastflags    = 0x05;
+    stCustomAdv.type_comcastflags   = 0x03;
+    stCustomAdv.deviceInfo_UUID_LO  = 0x0A;
+    stCustomAdv.deviceInfo_UUID_HI  = 0x18;
+    stCustomAdv.rdk_diag_UUID_LO    = 0xB0;
+    stCustomAdv.rdk_diag_UUID_HI    = 0x01;
+    stCustomAdv.len_manuf           = 0x11;
+    stCustomAdv.type_manuf          = 0xFF;
+    stCustomAdv.company_LO          = 0xA3;
+    stCustomAdv.company_HI          = 0x07;
+    stCustomAdv.device_model        = 0x0301;
+
+#if 0
+    //TODO: Use atoi, to convert the MAC address string into Hex bytes. strncpy will not work here
+    if (gListOfAdapters.number_of_adapters != 0) {
+        strncpy((char*)stCustomAdv.device_mac, gListOfAdapters.adapterAddr[0], BTRMGR_DEVICE_MAC_LEN);
+    }
+#endif
+
+    rc = BTRMGR_IsAdapterDiscoverable(0, &discoverable_status);
+    if(rc == BTRMGR_RESULT_SUCCESS) {
+        if (discoverable_status) {
+            printf("<<< Adapter is already discoverable >>>\n");
+        }
+        else {
+            rc = BTRMGR_SetAdapterDiscoverable(0, 1, timeout);
+            if (BTRMGR_RESULT_SUCCESS != rc) {
+                printf ("SetAdapterDiscoverable failed\n");
+            }
+            else {
+                discoverable_status = 1;
+                printf ("SetAdapterDiscoverable Success;\n");
+            }
+        }
+    }
+
+    if(discoverable_status) {
+
+        printf("<<<<invoking BTRMGR_LE_SetServiceInfo from btrMgrBus\n");
+        BTRMGR_LE_SetServiceInfo(0, BTRMGR_DEVICE_INFORMATION_UUID, 1);
+
+        printf("Adding characterstic values \n");
+        /* Get system ID - device MAC */
+        if (BTRMGR_SysDiagInfo(0, BTRMGR_SYSTEM_ID_UUID, lPropertyValue, BTRMGR_LE_OP_READ_VALUE) == BTRMGR_RESULT_SUCCESS) {
+            strncpy(deviceMac, lPropertyValue, BTRMGR_STR_LEN - 1);
+
+            //btrMgr_SetCMMac(stCustomAdv.device_mac, lPropertyValue);
+            BTRMGR_LE_SetGattInfo(0, BTRMGR_DEVICE_INFORMATION_UUID, BTRMGR_SYSTEM_ID_UUID, 0x1, lPropertyValue, BTRMGR_LE_PROP_CHAR);
+        }
+
+        /* model number */
+        if (BTRMGR_SysDiagInfo(0, BTRMGR_MODEL_NUMBER_UUID, lPropertyValue, BTRMGR_LE_OP_READ_VALUE) == BTRMGR_RESULT_SUCCESS) {
+            strncpy(modelNumber, lPropertyValue, BTRMGR_STR_LEN - 1);
+            BTRMGR_LE_SetGattInfo(0, BTRMGR_DEVICE_INFORMATION_UUID, BTRMGR_MODEL_NUMBER_UUID, 0x1, lPropertyValue, BTRMGR_LE_PROP_CHAR);
+        }
+
+        /*Get HW revision*/
+        if (BTRMGR_SysDiagInfo(0, BTRMGR_HARDWARE_REVISION_UUID, lPropertyValue, BTRMGR_LE_OP_READ_VALUE) == BTRMGR_RESULT_SUCCESS) {
+            BTRMGR_LE_SetGattInfo(0, BTRMGR_DEVICE_INFORMATION_UUID, BTRMGR_HARDWARE_REVISION_UUID, 0x1, lPropertyValue, BTRMGR_LE_PROP_CHAR);
+        }
+
+        /* Get serial number */
+        if (BTRMGR_SysDiagInfo(0, BTRMGR_SERIAL_NUMBER_UUID, lPropertyValue, BTRMGR_LE_OP_READ_VALUE) == BTRMGR_RESULT_SUCCESS) {
+            strncpy(serialNumber, lPropertyValue, BTRMGR_STR_LEN - 1);
+            strncpy((char*)stCustomAdv.serial_number , lPropertyValue, strlen(lPropertyValue)+1);
+            BTRMGR_LE_SetGattInfo(0, BTRMGR_DEVICE_INFORMATION_UUID, BTRMGR_SERIAL_NUMBER_UUID, 0x1, lPropertyValue, BTRMGR_LE_PROP_CHAR);
+        }
+
+        /* Get firmware/software revision */
+        if (BTRMGR_SysDiagInfo(0, BTRMGR_FIRMWARE_REVISION_UUID, lPropertyValue, BTRMGR_LE_OP_READ_VALUE) == BTRMGR_RESULT_SUCCESS) {
+            BTRMGR_LE_SetGattInfo(0, BTRMGR_DEVICE_INFORMATION_UUID, BTRMGR_FIRMWARE_REVISION_UUID, 0x1, lPropertyValue, BTRMGR_LE_PROP_CHAR);
+            BTRMGR_LE_SetGattInfo(0, BTRMGR_DEVICE_INFORMATION_UUID, BTRMGR_SOFTWARE_REVISION_UUID, 0x1, lPropertyValue, BTRMGR_LE_PROP_CHAR);
+        }
+
+        /* Get manufacturer name */
+        if (BTRMGR_SysDiagInfo(0, BTRMGR_MANUFACTURER_NAME_UUID, lPropertyValue, BTRMGR_LE_OP_READ_VALUE) == BTRMGR_RESULT_SUCCESS) {
+            BTRMGR_LE_SetGattInfo(0, BTRMGR_DEVICE_INFORMATION_UUID, BTRMGR_MANUFACTURER_NAME_UUID, 0x1, lPropertyValue, BTRMGR_LE_PROP_CHAR);
+        }
+
+        if (gCellularModemIsOnline == TRUE)
+        {
+           BTRMGR_LE_SetServiceInfo(0, BTRMGR_RDK_SERVICE_UUID_SETUP, 1);
+
+           /* Modem IMEI */
+           if (BTRMGR_SysDiagInfo(0, BTRMGR_UUID_MODEM_IMEI, lPropertyValue, BTRMGR_LE_OP_READ_VALUE) == BTRMGR_RESULT_SUCCESS) {
+               strncpy(ImeiNumber, lPropertyValue, BTRMGR_STR_LEN - 1);
+               BTRMGR_LE_SetGattInfo(0, BTRMGR_RDK_SERVICE_UUID_SETUP, BTRMGR_UUID_MODEM_IMEI, 0x1, lPropertyValue, BTRMGR_LE_PROP_CHAR);
+           }
+
+           /* QR CODE */
+#if 0
+           if (BTRMGR_SysDiagInfo(0, BTRMGR_UUID_QR_CODE, lPropertyValue, BTRMGR_LE_OP_READ_VALUE) == BTRMGR_RESULT_SUCCESS)
+#else
+           if (strlen(modelNumber) && strlen(serialNumber) && strlen (deviceMac) && strlen(ImeiNumber))
+#endif
+           {
+               snprintf(lPropertyValue, BTRMGR_MAX_STR_LEN-1, "MN:%s.SN:%s.DM:%s.IM:%s", modelNumber, serialNumber, deviceMac, ImeiNumber);
+               printf("<<< Qr_code = %s >>>\n", lPropertyValue);
+               BTRMGR_LE_SetGattInfo(0, BTRMGR_RDK_SERVICE_UUID_SETUP, BTRMGR_UUID_QR_CODE, 0x1, lPropertyValue, BTRMGR_LE_PROP_CHAR);
+           }
+
+           /* Provison status */
+           if (BTRMGR_SysDiagInfo(0, BTRMGR_UUID_PROVISION_STATUS, lPropertyValue, BTRMGR_LE_OP_READ_VALUE) == BTRMGR_RESULT_SUCCESS) {
+               BTRMGR_LE_SetGattInfo(0, BTRMGR_RDK_SERVICE_UUID_SETUP, BTRMGR_UUID_PROVISION_STATUS, 0x101, lPropertyValue, BTRMGR_LE_PROP_CHAR);
+           }
+
+           /* Sim ICCID */
+           if (BTRMGR_SysDiagInfo(0, BTRMGR_UUID_SIM_ICCID, lPropertyValue, BTRMGR_LE_OP_READ_VALUE) == BTRMGR_RESULT_SUCCESS) {
+               BTRMGR_LE_SetGattInfo(0, BTRMGR_RDK_SERVICE_UUID_SETUP, BTRMGR_UUID_SIM_ICCID, 0x1, lPropertyValue, BTRMGR_LE_PROP_CHAR);
+           }
+
+
+           /* CELLULAR SIGNAL STRENGTH */
+           if (BTRMGR_SysDiagInfo(0, BTRMGR_UUID_CELLULAR_SIGNAL_STRENGTH, lPropertyValue, BTRMGR_LE_OP_READ_VALUE) == BTRMGR_RESULT_SUCCESS) {
+               BTRMGR_LE_SetGattInfo(0, BTRMGR_RDK_SERVICE_UUID_SETUP, BTRMGR_UUID_CELLULAR_SIGNAL_STRENGTH, 0x1, lPropertyValue, BTRMGR_LE_PROP_CHAR);
+           }
+
+           /* MESH BACKHAUL TYPE */
+           if (BTRMGR_SysDiagInfo(0, BTRMGR_UUID_MESH_BACKHAUL_TYPE, lPropertyValue, BTRMGR_LE_OP_READ_VALUE) == BTRMGR_RESULT_SUCCESS) {
+               BTRMGR_LE_SetGattInfo(0, BTRMGR_RDK_SERVICE_UUID_SETUP, BTRMGR_UUID_MESH_BACKHAUL_TYPE, 0x1, lPropertyValue, BTRMGR_LE_PROP_CHAR);
+           }
+
+           /* WIFI BACKHAUL STATS */
+           if (BTRMGR_SysDiagInfo(0, BTRMGR_UUID_WIFI_BACKHAUL_STATS, lPropertyValue, BTRMGR_LE_OP_READ_VALUE) == BTRMGR_RESULT_SUCCESS) {
+               BTRMGR_LE_SetGattInfo(0, BTRMGR_RDK_SERVICE_UUID_SETUP, BTRMGR_UUID_WIFI_BACKHAUL_STATS, 0x1, lPropertyValue, BTRMGR_LE_PROP_CHAR);
+           }
+        } else{
+            BTRMGRLOG_WARN("Remove Gatt Service : %s \n", BTRMGR_RDK_SERVICE_UUID_SETUP);
+            BTRMGR_LE_RemoveServiceInfo(0, BTRMGR_RDK_SERVICE_UUID_SETUP);
+        }
+
+        printf("Starting the ad\n");
+        if ((rc = BTRMGR_LE_StartAdvertisement(0, &stCustomAdv)) == BTRMGR_RESULT_SUCCESS) {
+            BTRMGRLOG_INFO("Success\n");
+        }
+        else {
+            BTRMGRLOG_ERROR("Failed; RetCode = %d\n", rc);
+        }
+    }
+    else {
+        rc = BTRMGR_RESULT_GENERIC_FAILURE;
+        printf("Adapter is not in discoverable mode\n");
+    }
+
+    return rc;
+}
+
+#ifdef LE_MODE
+BTRMGR_Result_t
+BTRMGR_SetBatteryOpsState (
+    unsigned char   aui8AdapterIdx,
+    unsigned char   aui8State
+) {
+    if ((gIsBatteryOperationsEnabled = aui8State)) {
+        BTRMGRLOG_INFO ("Battery Operations are Enabled.\n");
+    }
+    else {
+        BTRMGRLOG_INFO ("Battery Operations are Disabled.\n");
+    }
+
+    return BTRMGR_RESULT_SUCCESS;
+}
+
+BTRMGR_Result_t BTRMGR_BatteryOperations(void)
+{
+    int rc,i = 0;
+    gboolean PairedBatteryDevFound = FALSE;
+    BTRMGRLOG_INFO(" Initiated Battery Operations\n");
+
+    /* Check whether the device is already paired */
+    for (; i<gListOfPairedDevices.m_numOfDevices; i++) {
+        BTRMGRLOG_INFO("Paired device type - %d \n",gListOfPairedDevices.m_deviceProperty[i].m_deviceType);
+        if (gListOfPairedDevices.m_deviceProperty[i].m_deviceType == BTRMGR_DEVICE_TYPE_XBB) {
+            PairedBatteryDevFound = TRUE;
+            BTRMGRLOG_INFO("Battery is already paired, Trying to connect Handle - %lld\n",gListOfPairedDevices.m_deviceProperty[i].m_deviceHandle);
+            gBatteryDevHandle = gListOfPairedDevices.m_deviceProperty[i].m_deviceHandle;
+
+            g_timeout_add_seconds(BTRMGR_BATTERY_CONNECT_TIME_INTERVAL,BTRMGR_ConnectBatteryDevices,NULL);
+        }
+    }
+
+    if (PairedBatteryDevFound != TRUE) {
+        rc = BTRMGR_StartDeviceDiscovery(gDefaultAdapterContext.adapter_number, BTRMGR_DEVICE_OP_TYPE_LE);
+        if (BTRMGR_RESULT_SUCCESS == rc) {
+            BTRMGRLOG_INFO (" Started Device Discovery for battery\n");
+        } else {
+            BTRMGRLOG_INFO ("Failed to start device discovery for battery\n");
+        }
+
+        g_timeout_add_seconds(BTRMGR_BATTERY_DISCOVERY_TIME_INTERVAL,BTRMGR_GetDiscoveredBatteryDevices,NULL);
+    }
+
+    return BTRMGR_RESULT_SUCCESS;
+}
+#endif
+
+static gboolean BTRMGR_CheckDeviceActivationStatus(gpointer user_data)
+{
+    char unitActStatus[BTRMGR_MAX_STR_LEN] = {"\0"};
+    char lte_wan_status[BTRMGR_MAX_STR_LEN] = {"\0"};
+    bool lte_enable;
+    static bool isLteEnabled = 0;
+    bool newLteStatus = 0;
+    int rc;
+
+    // check broadcast status
+    btrMgr_CheckBroadcastAvailability();
+
+    // higher priority to do with broadcast state
+    if ((TRUE == gIsDeviceAdvertising) && (FALSE == gIsBroadcastEnable)) {
+        BTRMGRLOG_INFO("Broadcast is NOT enabled, stop the device adv. \n");
+        BTRMGR_LE_StopAdvertisement(0);
+        return G_SOURCE_CONTINUE;
+    }
+
+    BTRMGRLOG_INFO("Checking unit activation Status\n");
+
+    BTRMGR_SysDiagInfo(0, BTRMGR_UUID_PROVISION_STATUS, unitActStatus, BTRMGR_LE_OP_READ_VALUE);
+    if ((unitActStatus[0] != '\0') && (atoi(unitActStatus) == 1)) {
+
+        BTRMGRLOG_INFO("Device is Activated - gIsDeviceAdvertising - %d \n",gIsDeviceAdvertising);
+        if (TRUE == gIsDeviceAdvertising) {
+            rc = BTRMGR_LE_StopAdvertisement(0);
+            if (rc == BTRMGR_RESULT_SUCCESS) {
+                BTRMGRLOG_INFO(" stopping advertisement is success \n");
+            }
+            else {
+                BTRMGRLOG_INFO("stopping advertisement is Failed\n");
+            }
+        }
+
+        /* Initiated battery operations, once the XLE is activated
+         * and stopped the advertisement.
+         */
+        if (gIsBatteryOperationsEnabled == TRUE) {
+            rc = BTRMGR_BatteryOperations();
+            if (rc == BTRMGR_RESULT_SUCCESS) {
+                BTRMGRLOG_INFO("Initiated Battery Operations \n");
+            } else {
+                BTRMGRLOG_INFO("Initiating Battery Operations Failed\n");
+            }
+        }
+        else {
+            //TODO: Disconnect the Battery and if these two timers are active, disable them
+            // i.e. g_timeout_add_seconds(BTRMGR_BATTERY_CONNECT_TIME_INTERVAL,BTRMGR_ConnectBatteryDevices,NULL);
+            // &    g_timeout_add_seconds(BTRMGR_BATTERY_DISCOVERY_TIME_INTERVAL,BTRMGR_GetDiscoveredBatteryDevices,NULL);
+        }
+
+        return false;
+    }
+    else {
+        if (FALSE == gIsDeviceAdvertising) {
+            BTRMGRLOG_INFO(" Starting Device Activation\n");
+
+            if (gCellularModemTstOverride == FALSE) {
+                BTRMGR_SD_Check_Cellularmanager_ISOnline(lte_wan_status, &lte_enable);
+                if(( 0 == strncmp( lte_wan_status, "CONNECTED", 9 )) && (lte_enable == 1)) {
+                    gCellularModemIsOnline = TRUE;
+                    isLteEnabled = 1;
+                }
+            }
+            else {
+                isLteEnabled = (gCellularModemIsOnline == TRUE) ? 1 : 0;
+            }
+
+            rc = BTRMGR_StartLEDeviceActivation();
+            if (rc == BTRMGR_RESULT_SUCCESS) {
+                BTRMGRLOG_INFO("StartLEDeviceActivation success \n");
+            }
+            else {
+                BTRMGRLOG_INFO("StartLEDeviceActivation Failed\n");
+            }
+        }
+        else {
+            BTRMGRLOG_INFO("Checking CellularModem status \n");
+
+            if (gCellularModemTstOverride == FALSE) {
+                BTRMGR_SD_Check_Cellularmanager_ISOnline(lte_wan_status, &lte_enable);
+                if ((0 == strncmp(lte_wan_status, "CONNECTED", 9)) && (lte_enable == 1)) {
+                    BTRMGRLOG_INFO("CellularModem is online ... \n");
+                    gCellularModemIsOnline = TRUE;
+                    newLteStatus = 1;
+                }
+                else {
+                    BTRMGRLOG_INFO("CellularModem is offline ... \n");
+                    gCellularModemIsOnline = FALSE;
+                    newLteStatus = 0;
+                }
+            }
+            else {
+                newLteStatus = (gCellularModemIsOnline == TRUE) ? 1 : 0;
+            }
+
+            if (isLteEnabled != newLteStatus) {
+                BTRMGRLOG_INFO(" CellularModem status is changed so stopping and restarting advertisement ...\n");
+
+                isLteEnabled = newLteStatus; // setting to new status
+                rc = BTRMGR_LE_StopAdvertisement(0);
+                if (rc == BTRMGR_RESULT_SUCCESS) {
+                    sleep(10);
+                    rc = BTRMGR_StartLEDeviceActivation();
+                    if (rc == BTRMGR_RESULT_SUCCESS) {
+                        BTRMGRLOG_INFO("Restarting advertisement success...\n");
+                    }
+                    else {
+                        BTRMGRLOG_INFO("StartLEDeviceActivation Failed\n");
+                    }
+                }
+                else {
+                    BTRMGRLOG_INFO("stopping advertisement is Failed\n");
+                }
+            }
+            else
+                BTRMGRLOG_INFO("Device is already advertising...\n");
+        }
+    }
+    return G_SOURCE_CONTINUE;
+}
+
+
+BTRMGR_Result_t
+BTRMGR_LEDeviceActivation (
+    void
+) {
+    static guint deviceActstChangeTimeOutRef = 0;
+    int rc = BTRMGR_RESULT_GENERIC_FAILURE;
+
+    btrMgr_CheckBroadcastAvailability();
+    if((deviceActstChangeTimeOutRef = g_timeout_add_seconds(BTRMGR_UNITACTIVATION_STATUS_CHECK_TIME_INTERVAL, BTRMGR_CheckDeviceActivationStatus, NULL)) !=0 )
+       rc = BTRMGR_RESULT_SUCCESS;
+
+    return rc;
+}
+#endif
 /* End of File */

@@ -51,6 +51,7 @@ extern "C"
 #define BTRMGR_NAME_LEN_MAX                 64
 #define BTRMGR_STR_LEN                      32
 #define BTRMGR_DEVICE_COUNT_MAX             32
+#define BTRMGR_LE_DEVICE_COUNT_MAX          BTRMGR_DEVICE_COUNT_MAX / 3
 #define BTRMGR_ADAPTER_COUNT_MAX            16
 #define BTRMGR_MAX_DEVICE_PROFILE           32
 #define BTRMGR_LE_FLAG_LIST_SIZE            10
@@ -59,6 +60,7 @@ extern "C"
 #define BTRMGR_MAX_DEV_OP_DATA_LEN          BTRMGR_MAX_STR_LEN * 3
 #define BTRMGR_SERVICE_DATA_LEN_MAX         32
 #define BTRMGR_UUID_STR_LEN_MAX             64
+#define BTRMGR_SERIAL_NUM_LEN               12
 
 #define BTRMGR_DEVICE_INFORMATION_UUID      "0x180a"
 #define BTRMGR_RDKDIAGNOSTICS_UUID          "0xFDB9"
@@ -94,6 +96,21 @@ extern "C"
 #define BTRMGR_LEONBRDG_UUID_PUBLIC_KEY         "CB9FEE4D-C6ED-48C1-AB46-C3F2DA38EEDD"
 #define BTRMGR_LEONBRDG_UUID_WIFI_CONFIG        "B87A896B-4052-4CAB-A7E7-A71594D9C353"
 #define BTRMGR_LEONBRDG_UUID_SSID_LIST          "AAF92F88-7F35-48F1-9C3E-1FE5C3978B7A"
+
+/* BATTERY SERVICE UUIDs */
+#define BTRMGR_UUID_BATTERY_LEVEL               "00002a19-0000-1000-8000-00805f9b34fb"
+#define BTRMGR_UUID_BATTERY_ERROR_VALUES        "327e5c2c-a2a2-4510-892c-73015b971fce"
+#define BTRMGR_UUID_BATTERY_FLAGS               "1917392e-d7f8-4dbe-985e-4d859122bd16"
+
+/* XLE RDK SERVICE UUIDs */
+#define BTRMGR_RDK_SERVICE_UUID_SETUP        "01b073ea-24d3-4544-b88b-9525eaa29080"
+#define BTRMGR_UUID_QR_CODE                  "e70b8154-f71c-4dea-854b-8a88ca05ae6e"
+#define BTRMGR_UUID_PROVISION_STATUS         "8c5310ee-73a7-4571-aee1-ca847c7e27c4"
+#define BTRMGR_UUID_SIM_ICCID                "f4c08d33-393f-486f-9bc5-0e7cc4dd6807"
+#define BTRMGR_UUID_MODEM_IMEI               "d1604db9-896e-487a-b81b-f79326c2caaf"
+#define BTRMGR_UUID_CELLULAR_SIGNAL_STRENGTH "28ff0021-7dca-46ca-8526-64fdaed4b935"
+#define BTRMGR_UUID_MESH_BACKHAUL_TYPE       "83805d31-589f-4ca2-848b-219f60c15cdc"
+#define BTRMGR_UUID_WIFI_BACKHAUL_STATS      "4c3629ef-2865-40be-8ef0-48d6f6cf1915"
 
 typedef unsigned long long int BTRMgrDeviceHandle;
 typedef unsigned long long int BTRMgrMediaElementHandle;
@@ -158,6 +175,7 @@ typedef enum _BTRMGR_Events_t {
     BTRMGR_EVENT_MEDIA_PLAYER_MUTE,
     BTRMGR_EVENT_MEDIA_PLAYER_UNMUTE,
     BTRMGR_EVENT_DEVICE_MEDIA_STATUS,
+    BTRMGR_EVENT_BATTERY_INFO,
     BTRMGR_EVENT_MAX
 } BTRMGR_Events_t;
 
@@ -186,6 +204,7 @@ typedef enum _BTRMGR_DeviceType_t {
     BTRMGR_DEVICE_TYPE_TABLET,
     // LE
     BTRMGR_DEVICE_TYPE_TILE,
+    BTRMGR_DEVICE_TYPE_XBB,
     BTRMGR_DEVICE_TYPE_HID,
     BTRMGR_DEVICE_TYPE_HID_GAMEPAD,
     BTRMGR_DEVICE_TYPE_END
@@ -552,6 +571,19 @@ typedef struct _BTRMGR_MediaInfo_t {
 } BTRMGR_MediaInfo_t;
 
 /**
+ * @brief Represents the battery info.
+ */
+typedef struct _BTRMGR_BatteryInfo_t {
+        BTRMGR_DeviceType_t    m_deviceType;
+        char                   m_name [BTRMGR_NAME_LEN_MAX];
+        char                   m_uuid [BTRMGR_NAME_LEN_MAX];
+        BTRMgrDeviceHandle     m_deviceHandle;
+        union {
+            char               m_notifyData[BTRMGR_MAX_DEV_OP_DATA_LEN];
+        };
+} BTRMGR_BatteryInfo_t;
+
+/**
     * @brief Represents the notification data
  */
 typedef struct _BTRMGR_DeviceOpInfo_t {
@@ -582,6 +614,7 @@ typedef struct _BTRMGR_EventMessage_t {
         BTRMGR_PairedDevices_t      m_pairedDevice;
         BTRMGR_MediaInfo_t          m_mediaInfo;
         BTRMGR_DeviceOpInfo_t       m_deviceOpInfo;
+	BTRMGR_BatteryInfo_t        m_batteryInfo;
     };
 } BTRMGR_EventMessage_t;
 
@@ -629,6 +662,7 @@ typedef struct _BTRMGR_LeCustomAdvertisement_t {
     unsigned char company_LO;
     unsigned char company_HI;
     unsigned short device_model;
+    unsigned char serial_number[BTRMGR_SERIAL_NUM_LEN];
     unsigned char device_mac[BTRMGR_DEVICE_MAC_LEN];
 } BTRMGR_LeCustomAdvertisement_t;
 
@@ -1154,6 +1188,17 @@ BTRMGR_Result_t BTRMGR_SetAudioInServiceState (unsigned char aui8AdapterIdx, uns
 BTRMGR_Result_t BTRMGR_SetHidGamePadServiceState (unsigned char aui8AdapterIdx, unsigned char aui8State);
 
 /**
+ * @brief  This API Enable/Disables Broadcast feature.
+ *
+ * @param[in]  aui8AdapterIdx       Index of bluetooth adapter.
+ * @param[in]  aui8State            0/1- Enable or Disable AudioIn service.
+ *
+ * @return Returns the status of the operation.
+ * @retval BTRMGR_RESULT_SUCCESS on success.
+ */
+BTRMGR_Result_t BTRMGR_SetBroadcastState (unsigned char aui8AdapterIdx, unsigned char aui8State);
+
+/**
  * @brief  This API Gets Beacon Detection status on the specified bluetooth adapter.
  *
  * @param[in]  aui8AdapterIdx       Index of bluetooth adapter.
@@ -1224,6 +1269,14 @@ BTRMGR_Result_t BTRMGR_LE_SetGattPropertyValue(unsigned char aui8AdapterIdx, cha
 BTRMGR_Result_t BTRMGR_SysDiagInfo(unsigned char aui8AdapterIdx, char *apDiagElement, char *apValue, BTRMGR_LeOp_t aOpType);
 
 BTRMGR_Result_t BTRMGR_ConnectToWifi(unsigned char aui8AdapterIdx, char *apSSID, char *apPassword, int aSecMode);
+
+BTRMGR_Result_t BTRMGR_StartLEDeviceActivation(void);
+
+BTRMGR_Result_t BTRMGR_SetBatteryOpsState(unsigned char aui8AdapterIdx, unsigned char aui8State);
+
+BTRMGR_Result_t BTRMGR_LEDeviceActivation(void);
+
+BTRMGR_Result_t BTRMGR_SetLTEServiceState(unsigned char aui8AdapterIdx, unsigned char aui8State);
 
 // Outgoing callbacks Registration Interfaces
 BTRMGR_Result_t BTRMGR_RegisterEventCallback(BTRMGR_EventCallback afpcBBTRMgrEventOut);

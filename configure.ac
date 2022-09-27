@@ -183,9 +183,49 @@ AC_ARG_ENABLE([rpc],
         	 no)  remotepc=false AC_MSG_ERROR([rpc plugin is disabled]) ;;
         	 *) AC_MSG_ERROR([bad value ${enableval} for --enable-rpc]) ;;
        		esac
+                if test "$remotepc" = true; then
+                  AC_DEFINE(IARM_RPC_ENABLED, 1, [Enabled IARM rpc])
+                else
+                 [echo "Not enabled IARM rpc"]
+                fi
     	      ],
     	      [remotepc=false])
-AM_CONDITIONAL([USE_RPC], [test "x$remotepc" = xtrue])
+AM_CONDITIONAL([USE_RPC_IARM], [test "x$remotepc" = xtrue])
+
+AC_ARG_ENABLE([rbusrpc],
+              AS_HELP_STRING([--enable-rbusrpc],[enable rbusrpc plugin (default is no)]),
+              [
+               case "${enableval}" in
+                yes) remotepcrbus=true ;;
+                no)  remotepcrbus=false ;;
+                *) AC_MSG_ERROR([bad value ${enableval} for --enable-rpcrbus]) ;;
+               esac
+               if test "$remotepcrbus" = true; then
+                 AC_DEFINE(RBUS_RPC_ENABLED, 1, [Enabled RBUS rpc])
+	       else
+		[echo "Not enabled RBUS rpc"]
+               fi
+              ],
+	      [remotepcrbus=false])
+AM_CONDITIONAL([USE_RPC_RBUS], [test "x$remotepcrbus" = xtrue])
+
+AC_ARG_ENABLE([leonly],
+        [AS_HELP_STRING([--enable-leonly],[enable le device only])],
+        [
+         case "${enableval}" in
+           yes) LE_ONLY=true ;;
+           no)  LE_ONLY=false ;;
+          *) AC_MSG_ERROR([bad value ${enableval} for --enable-leonly]) ;;
+           esac
+           if test "$LE_ONLY" = true; then
+             AC_DEFINE(LE_MODE, 1, [Enabled LE only])
+           else
+           [echo "Not enabled LE device only"]
+           fi
+           ],
+           [echo "Not enabled LE device only"])
+
+AM_CONDITIONAL([LE_ONLY], [test x$LE_ONLY = xtrue])
 
 SYS_DIAG_ENABLE="" #true"
 AC_ARG_ENABLE([sys-diag],

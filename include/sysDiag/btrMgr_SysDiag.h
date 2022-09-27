@@ -59,6 +59,14 @@ typedef enum _BTRMGR_SysDiagChar_t {
     BTRMGR_SYS_DIAG_RFSTATUS,
     BTRMGR_SYS_DIAG_POWERSTATE,
     BTRMGR_SYS_DIAG_WIFI_CONNECT,
+    BTRMGR_SYS_DIAG_QR_CODE,
+    BTRMGR_SYS_DIAG_PROVISION_STATUS,
+    BTRMGR_SYS_DIAG_SIM_ICCID,
+    BTRMGR_SYS_DIAG_MODEM_IMEI,
+    BTRMGR_SYS_DIAG_CELLULAR_SIGNAL_STRENGTH,
+    BTRMGR_SYS_DIAG_MESH_BACKHAUL_TYPE,
+    BTRMGR_SYS_DIAG_WIFI_BACKHAUL_STATS,
+    BTRMGR_SYS_DIAG_BLE_BROADCAST_STATUS,
     BTRMGR_SYS_DIAG_UNKNOWN,
     BTRMGR_SYS_DIAG_END
 } BTRMGR_SysDiagChar_t;
@@ -83,10 +91,13 @@ eBTRMgrRet BTRMgr_SD_Init(tBTRMgrSDHdl* hBTRMgrSdHdl, fPtr_BTRMgr_SD_StatusCb af
 
 eBTRMgrRet BTRMgr_SD_DeInit(tBTRMgrSDHdl hBTRMgrSdHdl);
 
-eBTRMgrRet BTRMGR_SysDiag_GetData(tBTRMgrSDHdl hBTRMgrSdHdl, BTRMGR_SysDiagChar_t aenSysDiagChar, char* aData);
+eBTRMgrRet BTRMGR_SD_GetData(tBTRMgrSDHdl hBTRMgrSdHdl, BTRMGR_SysDiagChar_t aenSysDiagChar, char* aData);
 
-eBTRMgrRet BTRMGR_SysDiag_ConnectToWifi(tBTRMgrSDHdl hBTRMgrSdHdl, char* aSSID, char* aPassword, int aSecurityMode);
+eBTRMgrRet BTRMGR_SD_SetData(tBTRMgrSDHdl hBTRMgrSdHdl, BTRMGR_SysDiagChar_t aenSysDiagChar, unsigned char* aData);
 
+eBTRMgrRet BTRMGR_SD_ConnectToWifi(tBTRMgrSDHdl hBTRMgrSdHdl, char* aSSID, char* aPassword, int aSecurityMode);
+
+eBTRMgrRet BTRMGR_SD_Check_Cellularmanager_ISOnline(char *lte_wan_status, bool *lte_enable);
 /** @} */
 
 #endif /* __BTR_MGR_SYSDIAG_H__ */

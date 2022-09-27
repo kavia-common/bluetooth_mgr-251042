@@ -17,15 +17,43 @@
 # limitations under the License.
 ##########################################################################
 SUBDIRS =
-if USE_RPC
+if USE_RPC_IARM
 AM_CPPFLAGS = -Wall -Werror -I${top_srcdir}/include -I${top_srcdir}/include/rpc -I${top_srcdir}/include/common -I${top_srcdir}/include/audioCap -I${top_srcdir}/include/persistIf -I${top_srcdir}/include/streamOut  -I${top_srcdir}/include/streamIn -I${top_srcdir}/include/logger -I${top_srcdir}/include/sysDiag -I${top_srcdir}/include/columbo -I${top_srcdir}/include/leOnboarding -I${top_srcdir}/include/safec ${RPC_FLAGS} ${SAFEC_CFLAGS} -I$(PKG_CONFIG_SYSROOT_DIR)${includedir}/rdk/iarmbus  -I$(PKG_CONFIG_SYSROOT_DIR)${includedir}/wdmp-c  -I$(PKG_CONFIG_SYSROOT_DIR)${includedir} ${GLIB_CFLAGS} ${RPC_FLAGS} $(BREAKPAD_CFLAGS) $(SYSTEMD_SDNOTIFY_CFLAGS)
 AM_LDFLAGS = $(GLIB_LDFLAGS) $(GLIB_LIBS) $(G_THREAD_LIBS) $(BTRCORE_LIBS) -ldbus-1 -lIARMBus -lrdkloggers -lrfcapi $(BREAKPAD_LFLAGS) $(SYSTEMD_SDNOTIFY_LDFLAGS) ${SAFEC_LFLAGS}
 
+btMgrBus_SOURCES = btrMgr_main.c ${top_srcdir}/src/rpc/btmgr_iarm_internal_interface.c ${top_srcdir}/src/ifce/btrMgr.c
+btMgrBus_LDADD = $(top_builddir)/src/audioCap/libbtrMgrAudioCapture.la $(top_builddir)/src/persistIf/libbtrMgrPersistInterface.la $(top_builddir)/src/streamOut/libbtrMgrStreamOut.la $(top_builddir)/src/streamIn/libbtrMgrStreamIn.la $(top_builddir)/src/sysDiag/libbtrMgrSysDiag.la $(top_builddir)/src/columbo/libbtrMgrColumbo.la $(top_builddir)/src/leOnboarding/libbtrMgrLeOnboarding.la
+
+AM_CPPFLAGS += -DBTRTEST_LE_ONBRDG_ENABLE=1
+
 if WITH_PI_BUILD
 AM_CPPFLAGS += $(PI_BUILD_FLAG)
+else
+AM_LDFLAGS +=  -lrfcapi
 endif
-bin_PROGRAMS = btMgrBus 
-btMgrBus_SOURCES = btrMgr_main.c ${top_srcdir}/src/rpc/btmgr_iarm_internal_interface.c ${top_srcdir}/src/ifce/btrMgr.c
+endif
+
+
+if USE_RPC_RBUS
+if LE_ONLY
+AM_CPPFLAGS = -Wall -Werror -I${top_srcdir}/include -I${top_srcdir}/include/rpc -I${top_srcdir}/include/common -I${top_srcdir}/include/persistIf -I${top_srcdir}/include/logger -I${top_srcdir}/include/sysDiag -I${top_srcdir}/include/columbo -I${top_srcdir}/include/leOnboarding -I${top_srcdir}/include/safec ${RPC_FLAGS} ${SAFEC_CFLAGS} -I${PKG_CONFIG_SYSROOT_DIR}$(includedir)/rbus  -I$(PKG_CONFIG_SYSROOT_DIR)${includedir}/wdmp-c  -I$(PKG_CONFIG_SYSROOT_DIR)${includedir} ${GLIB_CFLAGS} ${RPC_FLAGS} $(BREAKPAD_CFLAGS) $(SYSTEMD_SDNOTIFY_CFLAGS)
+
+btMgrBus_LDADD = $(top_builddir)/src/persistIf/libbtrMgrPersistInterface.la $(top_builddir)/src/sysDiag/libbtrMgrSysDiag.la $(top_builddir)/src/columbo/libbtrMgrColumbo.la $(top_builddir)/src/leOnboarding/libbtrMgrLeOnboarding.la
+else
+AM_CPPFLAGS = -Wall -Werror -I${top_srcdir}/include -I${top_srcdir}/include/rpc -I${top_srcdir}/include/common -I${top_srcdir}/include/audioCap -I${top_srcdir}/include/persistIf -I${top_srcdir}/include/streamOut  -I${top_srcdir}/include/streamIn -I${top_srcdir}/include/logger -I${top_srcdir}/include/sysDiag -I${top_srcdir}/include/columbo -I${top_srcdir}/include/leOnboarding -I${top_srcdir}/include/safec ${RPC_FLAGS} ${SAFEC_CFLAGS} -I${PKG_CONFIG_SYSROOT_DIR}$(includedir)/rbus  -I$(PKG_CONFIG_SYSROOT_DIR)${includedir}/wdmp-c  -I$(PKG_CONFIG_SYSROOT_DIR)${includedir} ${GLIB_CFLAGS} ${RPC_FLAGS} $(BREAKPAD_CFLAGS) $(SYSTEMD_SDNOTIFY_CFLAGS)
+
 btMgrBus_LDADD = $(top_builddir)/src/audioCap/libbtrMgrAudioCapture.la $(top_builddir)/src/persistIf/libbtrMgrPersistInterface.la $(top_builddir)/src/streamOut/libbtrMgrStreamOut.la $(top_builddir)/src/streamIn/libbtrMgrStreamIn.la $(top_builddir)/src/sysDiag/libbtrMgrSysDiag.la $(top_builddir)/src/columbo/libbtrMgrColumbo.la $(top_builddir)/src/leOnboarding/libbtrMgrLeOnboarding.la
 endif
 
+AM_LDFLAGS = $(GLIB_LDFLAGS) $(GLIB_LIBS) $(G_THREAD_LIBS) $(BTRCORE_LIBS) -ldbus-1 -lrbus -lrdkloggers $(BREAKPAD_LFLAGS) $(SYSTEMD_SDNOTIFY_LDFLAGS) ${SAFEC_LFLAGS}
+
+if WITH_PI_BUILD
+AM_CPPFLAGS += $(PI_BUILD_FLAG)
+else
+AM_LDFLAGS +=  -lrfcapi
+endif
+
+btMgrBus_SOURCES = btrMgr_main.c ${top_srcdir}/src/rpc/btmgr_rbus_internal_interface.c ${top_srcdir}/src/ifce/btrMgr.c
+endif
+
+bin_PROGRAMS = btMgrBus

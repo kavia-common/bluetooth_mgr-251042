@@ -98,14 +98,17 @@ static void printOptions (void)
     printf ("14. Connect to Device\n");
     printf ("15. DisConnect from Device\n");
     printf ("16. Get Device Properties\n");
+#ifndef LE_MODE
     printf ("17. Start Streaming\n");
     printf ("18. Stop Streaming\n");
     printf ("19. Get StreamingOut Status\n");
+#endif
     printf ("20. Check auto connection of external Device\n");
     printf ("21. Accept External Pair Request\n");
     printf ("22. Deny External Pair Request\n");
     printf ("23. Accept External Connect Request\n");
     printf ("24. Deny External Connect Request\n");
+#ifndef LE_MODE
     printf ("25. Accept External Playback Request\n");
     printf ("26. Deny External Playback Request\n");
     printf ("27. Start Streaming-In\n");
@@ -113,13 +116,17 @@ static void printOptions (void)
     printf ("29. Perform Media Control Options\n");
     printf ("30. Get Current Media Track Information\n");
     printf ("31. Get Media Current Play Position\n"); 
-    printf ("32. Get StreamingIn Status\n"); 
+    printf ("32. Get StreamingIn Status\n");
+#endif
     printf ("33. Get LE Property\n");
     printf ("34. Perform LE Operation\n");
     printf ("35. Reset Bluetooth Adapter\n");
     printf ("36. Get Discovery State \n");
+#ifndef LE_MODE
     printf ("37. Set StreamOut Type Auxiliary\n");
+#endif
     printf ("40. Ring A Tile (Just for POC)\n");
+#ifndef LE_MODE
     printf ("41. (RFC)Set AudioIn - Enabled/Disabled\n");
     printf ("42. Set AudioIn - Enabled/Disabled\n");
     printf ("43. Set Media Element Active\n");
@@ -128,12 +135,15 @@ static void printOptions (void)
     printf ("46. Get Media Track Information by Media Element\n");
     printf ("47. Set Device Media volume and mute info\n");
     printf ("48. Get Device Media volume and mute info\n");
+#endif
     printf ("50. Set advertisement data and services and start advertisement\n");
     printf ("51. Add service/gatt/descriptor info\n");
     printf ("52. Stop Advertisement\n");
     printf ("53. Begin advertisement for Xcam2\n");
+#ifndef LE_MODE
     printf ("54. (RFC)Set GamePad - Enabled/Disabled\n");
     printf ("55. Set GamePad - Enabled/Disabled\n");
+#endif
     printf ("56. Quit\n");
     printf ("\n\n");
     printf ("Please enter the option that you want to test\t");
@@ -159,15 +169,18 @@ static void printOptionsCli (void)
     printf ("13. Get List of Paired Devices\n Usage: btrMgrTest 13\n");
     printf ("14. Connect to Device\n Usage: btrMgrTest 14 <Handle> <ConnectType>\n Device ConnectAs  Type : [0 - AUDIO_OUTPUT | 1 - AUDIO_INPUT | 2 - LE ]\n");
     printf ("15. DisConnect from Device\n Usage: btrMgrTest 15 <Handle>\n");
+#ifndef LE_MODE
     printf ("16. Get Device Properties\n Usage: btrMgrTest 16 <Handle>\n");
     printf ("17. Start Streaming\n Usage: btrMgrTest 17 <Handle> <StreamingPref>\n[0 - AUDIO_OUTPUT | 1 - AUDIO_INPUT | 2 - LE ]\n");
     printf ("18. Stop Streaming\n Usage: btrMgrTest 18 <Handle>\n");
     printf ("19. Get StreamingOut Status\n Usage: btrMgrTest 19 \n");
+#endif
     printf ("20. Check auto connection of external Device\n Usage: btrMgrTest 20 \n");
     printf ("21. Accept External Pair Request\n Usage: btrMgrTest 21 \n");
     printf ("22. Deny External Pair Request\nUsage: btrMgrTest 22 \n");
     printf ("23. Accept External Connect Request\n Usage: btrMgrTest 23 \n");
     printf ("24. Deny External Connect Request\n Usage: btrMgrTest 24 \n");
+#ifndef LE_MODE
     printf ("25. Accept External Playback Request\n Usage: btrMgrTest 25 \n");
     printf ("26. Deny External Playback Request\n Usage: btrMgrTest 26 \n");
     printf ("27. Start Streaming-In\n Usage: btrMgrTest 27 <Handle> <StreamingPref> \n");
@@ -176,11 +189,14 @@ static void printOptionsCli (void)
     printf ("30. Get Current Media Track Information\n Usage: btrMgrTest 30 <Handle> \n");
     printf ("31. Get Media Current Play Position\n Usage: btrMgrTest 31 <Handle>\n"); 
     printf ("32. Get StreamingIn Status\n Usage: btrMgrTest 32 \n"); 
+#endif
     printf ("33. Get LE Property\n Usage: btrMgrTest 33 <Handle> <UUID> <Property>\n property to query: [0 - Uuid | 1 - Primary | 2 - Device | 3 - Service | 4 - Value | 5 - Notifying | 6 - Flags | 7 -Character]\n");
     printf ("34. Perform LE Operation\n Usage: btrMgrTest 34 <Handle> <UUID> <Option> \nEnter Option : [ReadValue - 0 | WriteValue - 1 | StartNotify - 2 | StopNotify - 3]\n");
     printf ("35. Reset Bluetooth Adapter\n Usage: btrMgrTest 35\n");
     printf ("36. Get Discovery State \n");
+#ifndef LE_MODE
     printf ("37. Set StreamOut Type Auxiliary\n Usage: btrMgrTest 37\n");
+#endif
     printf ("40. Ring A Tile (Just for POC)\n");
     printf ("55. Quit\n");
     printf ("\n\n");
@@ -339,6 +355,7 @@ BTRMGR_Result_t eventCallback (BTRMGR_EventMessage_t event)
         printf("\tReceived %s Event from BTRMgr\n", getEventAsString(event.m_eventType));
         printf("\tYour device %s has either been Lost or Out of Range\n", event.m_pairedDevice.m_name);
         break;
+#ifndef LE_MODE
     case BTRMGR_EVENT_DEVICE_FOUND: 
         printf("\tReceived %s Event from BTRMgr\n", getEventAsString(event.m_eventType));
         printf("\tYour device %s is Up and Ready\n", event.m_pairedDevice.m_name);
@@ -363,6 +380,7 @@ BTRMGR_Result_t eventCallback (BTRMGR_EventMessage_t event)
             }
         }
         break;
+#endif
     case BTRMGR_EVENT_RECEIVED_EXTERNAL_PAIR_REQUEST:
         printf ("\tReceiver External Pair Request\n");
         printf ("\t DevHandle =  %lld\n", event.m_externalDevice.m_deviceHandle);
@@ -389,6 +407,7 @@ BTRMGR_Result_t eventCallback (BTRMGR_EventMessage_t event)
         printf ("\t Enter Option 24 to Deny Connect Request\n");
         gDeviceHandle = event.m_externalDevice.m_deviceHandle;
         break;
+#ifndef LE_MODE
     case BTRMGR_EVENT_RECEIVED_EXTERNAL_PLAYBACK_REQUEST:
         printf ("\tReceiver External Playback Request\n");
         printf ("\t DevHandle =  %lld\n", event.m_externalDevice.m_deviceHandle);
@@ -398,6 +417,7 @@ BTRMGR_Result_t eventCallback (BTRMGR_EventMessage_t event)
         printf ("\t Enter Option 26 to Deny Playback Request\n");
         gDeviceHandle = event.m_externalDevice.m_deviceHandle;
         break;
+#endif
     case BTRMGR_EVENT_DEVICE_PAIRING_COMPLETE:
     case BTRMGR_EVENT_DEVICE_PAIRING_FAILED:
         printf("\tReceived %s %s Event from BTRMgr\n", event.m_discoveredDevice.m_name, getEventAsString(event.m_eventType));
@@ -416,6 +436,7 @@ BTRMGR_Result_t eventCallback (BTRMGR_EventMessage_t event)
         printf("\t DevType   = %s\n", BTRMGR_GetDeviceTypeAsString(event.m_pairedDevice.m_deviceType));
         printf("\t DevAddr   = %s\n", event.m_pairedDevice.m_deviceAddress);
         break;
+#ifndef LE_MODE
     case BTRMGR_EVENT_MEDIA_TRACK_STARTED:
     case BTRMGR_EVENT_MEDIA_TRACK_PLAYING:
     case BTRMGR_EVENT_MEDIA_TRACK_PAUSED:
@@ -451,6 +472,7 @@ BTRMGR_Result_t eventCallback (BTRMGR_EventMessage_t event)
         printf("\tRecieved %s Event from BTRMgr\n", getEventAsString(event.m_eventType));
         printf("\tDevice %s ended streaming successfully\n", event.m_mediaInfo.m_name);
         break;
+#endif
     case BTRMGR_EVENT_DEVICE_OP_READY:
         printf("\tRecieved %s Event from BTRMgr\n", getEventAsString(event.m_eventType));
         printf("\tDevice %s Op Ready\n", event.m_deviceOpInfo.m_name);
@@ -491,6 +513,7 @@ BTRMGR_Result_t eventCallback (BTRMGR_EventMessage_t event)
     case BTRMGR_EVENT_DEVICE_DISCOVERY_UPDATE:
         printf ("\n\tDiscovered %s device of type %s\n", event.m_discoveredDevice.m_name, BTRMGR_GetDeviceTypeAsString(event.m_discoveredDevice.m_deviceType));
         break;
+#ifndef LE_MODE
     case BTRMGR_EVENT_DEVICE_MEDIA_STATUS:
         printf("\n\t[%s] set  %s  Vol %d Mute %d Ctrl %d %% \n", event.m_mediaInfo.m_name, getEventAsString(event.m_eventType), event.m_mediaInfo.m_mediaDevStatus.m_ui8mediaDevVolume, event.m_mediaInfo.m_mediaDevStatus.m_ui8mediaDevMute, event.m_mediaInfo.m_mediaDevStatus.m_enmediaCtrlCmd);
         break;
@@ -528,7 +551,7 @@ BTRMGR_Result_t eventCallback (BTRMGR_EventMessage_t event)
                                         , event.m_mediaInfo.m_mediaTrackListInfo.m_mediaElementInfo[0].m_mediaElementHdl);
         }
         break;
-
+#endif
      default:
         printf("\tReceived %s Event from BTRMgr\n", getEventAsString(event.m_eventType));  
         break;
@@ -854,6 +877,7 @@ int main(int argc, char *argv[])
                     }
                 }
                 break;
+#ifndef LE_MODE
             case 17:
                 {
                     BTRMGR_DeviceOperationType_t stream_pref;
@@ -896,6 +920,7 @@ int main(int argc, char *argv[])
                         printf ("\nSuccess....; Streaming status = %u\n", index);
                 }
                 break;
+#endif
             case 20:
                {
                    uselection=20;
@@ -964,6 +989,7 @@ int main(int argc, char *argv[])
                    gDeviceHandle = 0;
                }
                break;
+#ifndef LE_MODE
             case 25:
                {
                    BTRMGR_EventResponse_t  lstBtrMgrEvtRsp;
@@ -1100,6 +1126,7 @@ int main(int argc, char *argv[])
                         printf ("\nSuccess....; Streaming status = %u\n", index);
                 }
                 break;
+#endif
             case 33:
                 {
                     char luuid[BTRMGR_MAX_STR_LEN] = "\0";
@@ -1228,6 +1255,7 @@ int main(int argc, char *argv[])
 
                 }
                 break;
+#ifndef LE_MODE
             case 37:
                 {
                 	BTRMGR_StreamOut_Type_t type = BTRMGR_STREAM_AUXILIARY;
@@ -1249,6 +1277,7 @@ int main(int argc, char *argv[])
                         printf ("\nSuccess....; Set StreamOut Type = %d \n",  type);
                 }
                 break;
+#endif
             case 40:
                 {
                   /*Connect to Device */
@@ -1316,6 +1345,7 @@ int main(int argc, char *argv[])
                     BTRMGR_DisconnectFromDevice(0, handle);
                 }
                 break;
+#ifndef LE_MODE
             case 41:
                 {
                     int choice = 0;
@@ -1570,6 +1600,7 @@ int main(int argc, char *argv[])
                                 "\n mute  : %s \n\n", ui8volume , mute ? "TRUE" :"FALSE");
                 }
                  break;
+#endif
             case 50:
                 {
                     char lPropertyValue[BTRMGR_MAX_STR_LEN] = "";
@@ -1743,9 +1774,9 @@ int main(int argc, char *argv[])
                     printf("Starting the ad\n");
                     BTRMGR_LE_StartAdvertisement(0, &stCustomAdv);
                     
-                    usleep(40000000);
+                    //usleep(40000000);
                     //BTRMGR_LE_SetGattPropertyValue(0, "0x2902", "0x01", BTRMGR_LE_PROP_DESC);
-#if 1
+#if 0
  
                     //char lPropertyValue[BTRMGR_MAX_STR_LEN] = "";
                     //usleep(10000000);
@@ -1772,6 +1803,7 @@ int main(int argc, char *argv[])
 #endif              
                 }
                 break;
+#ifndef LE_MODE
             case 54:
                 {
                     int choice = 0;
@@ -1825,6 +1857,7 @@ int main(int argc, char *argv[])
                     }
                 }
                 break;
+#endif
             case 56:
                 loop = 0;
                 break;

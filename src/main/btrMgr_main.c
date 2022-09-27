@@ -36,7 +36,12 @@
 #endif
 
 #include "btmgr.h"
+
+#ifdef IARM_RPC_ENABLED
 #include "btrMgr_IarmInternalIfce.h"
+#else
+#include "btmgr_rbus_interface.h"
+#endif
 
 #ifdef INCLUDE_BREAKPAD
 #include "breakpad_wrapper.h"
@@ -66,8 +71,11 @@ main (
 ) {
     time_t curr = 0;
     BTRMGR_Result_t lenBtrMgrResult     = BTRMGR_RESULT_SUCCESS;
+#ifdef LE_MODE
+    BTRMGR_Result_t lenBtrMgrLeResult   = BTRMGR_RESULT_SUCCESS;
+#else
     BTRMGR_Result_t lenBtrMgrSoResult   = BTRMGR_RESULT_SUCCESS;
-
+#endif
 
     if ((lenBtrMgrResult = BTRMGR_Init()) == BTRMGR_RESULT_SUCCESS) {
 
@@ -78,18 +86,29 @@ main (
 #endif
 
         time(&curr);
-        printf ("I-ARM BTMgr Bus: BTRMgr_BeginIARMMode %s\n", ctime(&curr));
-        fflush(stdout);
 
+#ifdef IARM_RPC_ENABLED
+        printf ("I-ARM BTMgr Bus: BTRMgr_BeginIARMMode %s\n", ctime(&curr));
         BTRMgr_BeginIARMMode();
+#else
+        printf ("BTMgr Bus: BTRMgr_BeginRBUSMode %s\n", ctime(&curr));
+        BTRMgr_BeginRBUSMode();
+#endif
+        fflush(stdout);
 
 #ifdef INCLUDE_BREAKPAD
         breakpad_ExceptionHandler();
 #endif
 
+#ifdef LE_MODE
+        lenBtrMgrLeResult = BTRMGR_LEDeviceActivation();
+        printf ("BTRMGR_StartLEDeviceActivation - %d\n", lenBtrMgrLeResult);
+        fflush(stdout);
+#else
         lenBtrMgrSoResult = BTRMGR_StartAudioStreamingOut_StartUp(0, BTRMGR_DEVICE_OP_TYPE_AUDIO_OUTPUT);
         printf ("BTRMGR_StartAudioStreamingOut_StartUp - %d\n", lenBtrMgrSoResult);
         fflush(stdout);
+#endif
 
 #if defined(ENABLE_SD_NOTIFY)
         sd_notifyf(0, "READY=1\n"
@@ -99,7 +118,7 @@ main (
 
         while (gbExitBTRMgr == false) {
             time(&curr);
-            printf ("I-ARM BTMgr Bus: HeartBeat at %s\n", ctime(&curr));
+            printf ("BTMgr Bus: HeartBeat at %s\n", ctime(&curr));
             fflush(stdout);
             sleep(10);
         }
@@ -108,10 +127,14 @@ main (
         sd_notify(0, "STOPPING=1");
 #endif
 
+#ifdef IARM_RPC_ENABLED
         BTRMgr_TermIARMMode();
+#else
+        BTRMgr_TermRBUSMode();
+#endif
 
         time(&curr);
-        printf ("I-ARM BTMgr Bus: BTRMgr_TermIARMMode %s\n", ctime(&curr));
+        printf (" BTMgr Bus: BTRMgr_TermIARMMode %s\n", ctime(&curr));
         fflush(stdout);
 
     }
