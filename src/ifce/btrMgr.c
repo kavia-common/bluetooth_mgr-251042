@@ -1715,6 +1715,7 @@ btrMgr_ConnectToDevice (
     unsigned int        ui32retryIdx        = aui32ConnectRetryIdx + 1;
     enBTRCoreDeviceType lenBTRCoreDeviceType= enBTRCoreUnknown;
     BTRMGR_DeviceOperationType_t lenMgrLConDevOpType = BTRMGR_DEVICE_OP_TYPE_UNKNOWN;
+    BOOLEAN lbtriggerConnectCompleteEvt     = FALSE;
 
     lenBtrMgrRet = btrMgr_PreCheckDiscoveryStatus(aui8AdapterIdx, connectAs);
 
@@ -1739,6 +1740,8 @@ btrMgr_ConnectToDevice (
         lenBTRCoreDeviceType = enBTRCoreLE;
         break;
     case BTRMGR_DEVICE_OP_TYPE_HID:
+        // Indicates that the event was already emitted from DeviceStatus_Cb
+        lbtriggerConnectCompleteEvt = btrMgr_IsDevConnected(ahBTRMgrDevHdl);
         lenBTRCoreDeviceType = enBTRCoreHID;
         break;
     case BTRMGR_DEVICE_OP_TYPE_UNKNOWN:
@@ -1756,13 +1759,13 @@ btrMgr_ConnectToDevice (
             lenBtrMgrRet = eBTRMgrFailure;
         }
         else {
-            int j;
-            for (j = 0; j <= gListOfPairedDevices.m_numOfDevices; j++) {
-                 if (ahBTRMgrDevHdl == gListOfPairedDevices.m_deviceProperty[j].m_deviceHandle) {
-                     BTRMGRLOG_INFO ("Connected Successfully -  %llu - Name -  %s\n",ahBTRMgrDevHdl,gListOfPairedDevices.m_deviceProperty[j].m_name);
+            for (i32PairDevIdx = 0; i32PairDevIdx <= gListOfPairedDevices.m_numOfDevices; i32PairDevIdx++) {
+                 if (ahBTRMgrDevHdl == gListOfPairedDevices.m_deviceProperty[i32PairDevIdx].m_deviceHandle) {
+                     BTRMGRLOG_INFO ("Connected Successfully -  %llu - Name -  %s\n",ahBTRMgrDevHdl,gListOfPairedDevices.m_deviceProperty[i32PairDevIdx].m_name);
                      break;
                  }
             }
+
             lenBtrMgrRet = eBTRMgrSuccess;
             if ((lenBTRCoreDeviceType == enBTRCoreSpeakers) || (lenBTRCoreDeviceType == enBTRCoreHeadSet) ||
                 (lenBTRCoreDeviceType == enBTRCoreMobileAudioIn) || (lenBTRCoreDeviceType == enBTRCorePCAudioIn)) {
@@ -1847,6 +1850,18 @@ btrMgr_ConnectToDevice (
                 }
                 else if (lenBTRCoreDeviceType == enBTRCoreHID) {
                     btrMgr_SetDevConnected(ahBTRMgrDevHdl, 1);
+                    if (lbtriggerConnectCompleteEvt) {
+                        BTRMGR_EventMessage_t lstEventMessage;
+                        memset(&lstEventMessage, 0, sizeof(lstEventMessage));
+
+                        lstEventMessage.m_adapterIndex  = aui8AdapterIdx;
+                        lstEventMessage.m_eventType     = BTRMGR_EVENT_DEVICE_CONNECTION_COMPLETE;
+                        memcpy(&lstEventMessage.m_pairedDevice, &gListOfPairedDevices.m_deviceProperty[i32PairDevIdx], sizeof(BTRMGR_PairedDevices_t));
+
+                        if (gfpcBBTRMgrEventOut) {
+                            gfpcBBTRMgrEventOut(lstEventMessage); /*  Post a callback */
+                        }
+                    }
                 }
                 else {
                     btrMgr_SetDevConnected(ahBTRMgrDevHdl, 1);
@@ -3212,7 +3227,6 @@ BTRMGR_GetDiscoveredDevices (
     unsigned char                   aui8AdapterIdx,
     BTRMGR_DiscoveredDevicesList_t* pDiscoveredDevices
 ) {
-    memset (&gListOfDiscoveredDevices, 0, sizeof(gListOfDiscoveredDevices));
     return BTRMGR_GetDiscoveredDevices_Internal(aui8AdapterIdx, pDiscoveredDevices);
 }
 
@@ -3395,7 +3409,7 @@ BTRMGR_PairDevice (
 
     /* Update the Paired Device List */
     if(lenBTRCoreDevTy == enBTRCoreHID){
-       sleep(10);
+       sleep(3);
     }
     BTRMGR_GetPairedDevices (aui8AdapterIdx, &gListOfPairedDevices);
     int j ;
@@ -6462,6 +6476,17 @@ btrMgr_DeviceStatusCb (
                 (p_StatusCB->eDeviceType == enBTRCorePCAudioIn)) {
 
                 btrMgr_GetDiscoveredDevInfo (p_StatusCB->deviceId, &lstEventMessage.m_discoveredDevice);
+
+                lstEventMessage.m_discoveredDevice.m_deviceHandle       = p_StatusCB->deviceId;
+                lstEventMessage.m_discoveredDevice.m_deviceType         = (p_StatusCB->eDeviceType == enBTRCoreHID) ? BTRMGR_DEVICE_TYPE_HID : lBtrMgrDevType;
+                lstEventMessage.m_discoveredDevice.m_isPairedDevice     = p_StatusCB->isPaired;
+                lstEventMessage.m_discoveredDevice.m_ui32DevClassBtSpec = p_StatusCB->ui32DevClassBtSpec;
+                strncpy(lstEventMessage.m_discoveredDevice.m_name, p_StatusCB->deviceName,
+                            strlen(p_StatusCB->deviceName) < BTRMGR_NAME_LEN_MAX ? strlen (p_StatusCB->deviceName) : BTRMGR_NAME_LEN_MAX - 1);
+                strncpy(lstEventMessage.m_discoveredDevice.m_deviceAddress, p_StatusCB->deviceAddress,
+                            strlen(p_StatusCB->deviceAddress) < BTRMGR_NAME_LEN_MAX ? strlen (p_StatusCB->deviceAddress) : BTRMGR_NAME_LEN_MAX - 1);
+
+
                 lstEventMessage.m_eventType = BTRMGR_EVENT_DEVICE_PAIRING_COMPLETE;
                 if (gfpcBBTRMgrEventOut) {
                     gfpcBBTRMgrEventOut(lstEventMessage);  /* Post a callback */
@@ -6495,8 +6520,8 @@ btrMgr_DeviceStatusCb (
                             doPostCheck = 1;
                         }
                     }
-                    else if ((lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_HID)
-                            || (lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_HID_GAMEPAD)) {
+                    else if ((lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_HID) ||
+                             (lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_HID_GAMEPAD)) {
                         lstEventMessage.m_pairedDevice.m_deviceType = BTRMGR_DEVICE_TYPE_HID ;
                         btrMgr_SetDevConnected(lstEventMessage.m_pairedDevice.m_deviceHandle, 1);
                     }
@@ -6523,8 +6548,8 @@ btrMgr_DeviceStatusCb (
                     (lstEventMessage.m_pairedDevice.m_deviceType != BTRMGR_DEVICE_TYPE_HIFI_AUDIO_DEVICE)) {
 
                     /* Update the flag as the Device is Connected */
-                    if ((lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_HID)
-                        || (lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_HID_GAMEPAD)) {
+                    if ((lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_HID) ||
+                        (lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_HID_GAMEPAD)) {
                         lstEventMessage.m_pairedDevice.m_deviceType = BTRMGR_DEVICE_TYPE_HID;
                         BTRMGRLOG_WARN ("\n Sending Event for HID ");
                         btrMgr_SetDevConnected(lstEventMessage.m_pairedDevice.m_deviceHandle, 1);
@@ -6559,8 +6584,8 @@ btrMgr_DeviceStatusCb (
                     /* update the flags as the LE device is NOT Connected */
                     gIsLeDeviceConnected = 0;
                 }
-                else if ((lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_HID)
-                        || (lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_HID_GAMEPAD)) {
+                else if ((lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_HID) ||
+                         (lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_HID_GAMEPAD)) {
                     btrMgr_SetDevConnected(lstEventMessage.m_pairedDevice.m_deviceHandle, 0);
                 }
                 else if ((ghBTRMgrDevHdlCurStreaming != 0) && (ghBTRMgrDevHdlCurStreaming == p_StatusCB->deviceId)) {
@@ -6873,7 +6898,7 @@ btrMgr_ConnectionInIntimationCb (
     btrMgr_MapDevstatusInfoToEventInfo ((void*)apstConnCbInfo, &lstEventMessage, BTRMGR_EVENT_RECEIVED_EXTERNAL_PAIR_REQUEST);
 
     /* We mustn't need this conditional check; We must always reset the globals before invoking the Callbacks. But as per code review comments, resetting it only for HID */
-    if ((BTRMGR_DEVICE_TYPE_HID == lBtrMgrDevType)||(BTRMGR_DEVICE_TYPE_HID_GAMEPAD == lBtrMgrDevType)) {
+    if ((BTRMGR_DEVICE_TYPE_HID == lBtrMgrDevType) || (BTRMGR_DEVICE_TYPE_HID_GAMEPAD == lBtrMgrDevType)) {
         gEventRespReceived = 0;
         gAcceptConnection  = 0;
     }
