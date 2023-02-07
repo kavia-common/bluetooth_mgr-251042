@@ -289,7 +289,7 @@ BTRMgr_SO_SetVolume (
          leBtrMgrSoRet  = eBTRMgrFailure;
     } else {
          pstBtrMgrSoHdl->lstBtrMgrSoStatus.ui8Volume = ui8Volume;
-         BTRMGRLOG_DEBUG("Volume set %d success \n", ui8Volume);
+         BTRMGRLOG_TRACE("Volume set %d success \n", ui8Volume);
     }
 
     return leBtrMgrSoRet;
@@ -336,7 +336,7 @@ BTRMgr_SO_SetMute (
          BTRMGRLOG_ERROR("Return Status = %d - Failed to set volume\n", leBtrMgrSoGstRet);
          leBtrMgrSoRet  = eBTRMgrFailure;
     } else {
-         BTRMGRLOG_DEBUG("Mute set success \n");
+         BTRMGRLOG_TRACE("Mute set success \n");
     }
     return leBtrMgrSoRet;
 

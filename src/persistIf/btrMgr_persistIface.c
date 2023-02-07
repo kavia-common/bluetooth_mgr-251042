@@ -67,7 +67,7 @@ readPersistentFile (
 ) {
     FILE *fp = NULL;
     char *fileContent = NULL;
-    BTRMGRLOG_INFO ("Reading file - %s\n", fileName);
+    BTRMGRLOG_TRACE ("Reading file - %s\n", fileName);
 
     if (0 == access(fileName, F_OK)) {
         fp = fopen(fileName, "r");
@@ -90,7 +90,7 @@ readPersistentFile (
                 fileContent[ch_count] ='\0';
            }  //CID:23376 - Negative retuns
            fclose(fp);
-           BTRMGRLOG_DEBUG ("Reading %s success, Content = %s \n", fileName,fileContent);
+           BTRMGRLOG_TRACE ("Reading %s success, Content = %s \n", fileName,fileContent);
        }
     }
     else {
@@ -106,7 +106,7 @@ writeToPersistentFile (
     cJSON*  profileData
 ) {
     FILE *fp = NULL;
-    BTRMGRLOG_INFO("Writing data to file %s\n" ,fileName);
+    BTRMGRLOG_TRACE("Writing data to file %s\n" ,fileName);
 
     fp = fopen(fileName, "w");
     if (fp == NULL) {
@@ -116,8 +116,8 @@ writeToPersistentFile (
         char* fileContent = cJSON_Print(profileData);
         fprintf(fp, "%s", fileContent);
         fclose(fp);
-        BTRMGRLOG_DEBUG ("Writing data to file - %s, Content - %s\n" ,fileName,fileContent);
-        BTRMGRLOG_DEBUG ("File write Success\n");
+        BTRMGRLOG_TRACE ("Writing data to file - %s, Content - %s\n" ,fileName,fileContent);
+        BTRMGRLOG_TRACE ("File write Success\n");
     }
 }
 
@@ -285,7 +285,7 @@ BTRMgr_PI_SetVolume (
     }
 
     /*Adding value of volume */
-    BTRMGRLOG_INFO ("Appending object to JSON file\n");
+    BTRMGRLOG_TRACE ("Appending object to JSON file\n");
     char VolStr[BTRMGR_PI_VOL_LEN];
     MEMSET_S(VolStr, BTRMGR_PI_VOL_LEN, '\0', BTRMGR_PI_VOL_LEN);
     rc = sprintf_s(VolStr, sizeof(VolStr), "%d",persistentData->Volume);
@@ -362,7 +362,7 @@ BTRMgr_PI_SetMute (
     }
 
     /*Adding limit for beacon detection*/
-    BTRMGRLOG_INFO ("Appending object to JSON file\n");
+    BTRMGRLOG_TRACE ("Appending object to JSON file\n");
     cJSON *Mute = cJSON_GetObjectItem(btData,"Mute");
     if (Mute == NULL) {
         cJSON_AddStringToObject(btData, "Mute", persistentData->Mute);

@@ -4830,14 +4830,14 @@ btrMgr_MediaControl (
                 switch (apstMediaDeviceStatus->m_enmediaCtrlCmd) {
                 case BTRMGR_MEDIA_CTRL_VOLUMEUP:
                     if (enBTRCoreSuccess == BTRCore_MediaControl(ghBTRCoreHdl, ahBTRMgrDevHdl, aenBtrCoreDevTy, lenBTRCoreMediaCtrl, apstBtrCoreMediaCData)) {
-                        BTRMGRLOG_INFO ("Media Control Command BTRMGR_MEDIA_CTRL_VOLUMEUP for %llu Success for streamout!!!\n", ahBTRMgrDevHdl);
+                        BTRMGRLOG_TRACE ("Media Control Command BTRMGR_MEDIA_CTRL_VOLUMEUP for %llu Success for streamout!!!\n", ahBTRMgrDevHdl);
                         lenBtrMgrRet = eBTRMgrSuccess;
                     }
                     else if (apstMediaDeviceStatus->m_ui8mediaDevMute == BTRMGR_SO_MAX_VOLUME) {
                         unsigned char         ui8CurVolume = 0;
 
                         BTRMgr_SO_GetVolume(gstBTRMgrStreamingInfo.hBTRMgrSoHdl,&ui8CurVolume);
-                        BTRMGRLOG_DEBUG ("ui8CurVolume %d \n ",ui8CurVolume);
+                        BTRMGRLOG_TRACE ("ui8CurVolume %d \n ",ui8CurVolume);
 
                         if (apstBtrCoreMediaCData != NULL) {
                             ui8CurVolume = apstBtrCoreMediaCData->m_mediaAbsoluteVolume;
@@ -4856,7 +4856,7 @@ btrMgr_MediaControl (
                             lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_ui8mediaDevVolume  = ui8CurVolume;
                             lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_ui8mediaDevMute    = (ui8CurVolume) ? FALSE : TRUE;
                             lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_enmediaCtrlCmd     = BTRMGR_MEDIA_CTRL_VOLUMEUP;
-                            BTRMGRLOG_DEBUG (" Volume Up %d \n", ui8CurVolume);
+                            BTRMGRLOG_TRACE (" Volume Up %d \n", ui8CurVolume);
 #ifdef RDKTV_PERSIST_VOLUME_SKY
                             btrMgr_SetLastVolume(0, ui8CurVolume);
 #endif
@@ -4873,7 +4873,7 @@ btrMgr_MediaControl (
                         unsigned char         ui8CurVolume = 0;
 
                         BTRMgr_SO_GetVolume(gstBTRMgrStreamingInfo.hBTRMgrSoHdl,&ui8CurVolume);
-                        BTRMGRLOG_DEBUG ("ui8CurVolume %d \n ",ui8CurVolume);
+                        BTRMGRLOG_TRACE ("ui8CurVolume %d \n ",ui8CurVolume);
 
                         if (apstBtrCoreMediaCData != NULL) {
                             ui8CurVolume = apstBtrCoreMediaCData->m_mediaAbsoluteVolume;
@@ -4894,7 +4894,7 @@ btrMgr_MediaControl (
                             lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_ui8mediaDevVolume= ui8CurVolume;
                             lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_ui8mediaDevMute  = (ui8CurVolume) ? FALSE : TRUE;
                             lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_enmediaCtrlCmd   = BTRMGR_MEDIA_CTRL_VOLUMEDOWN;
-                            BTRMGRLOG_DEBUG (" Volume Down %d \n", ui8CurVolume);
+                            BTRMGRLOG_TRACE (" Volume Down %d \n", ui8CurVolume);
 #ifdef RDKTV_PERSIST_VOLUME_SKY
                             btrMgr_SetLastVolume(0, ui8CurVolume);
 #endif
@@ -4911,7 +4911,7 @@ btrMgr_MediaControl (
                         lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_ui8mediaDevVolume= ui8CurVolume;
                         lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_ui8mediaDevMute  = TRUE;
                         lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_enmediaCtrlCmd   = BTRMGR_MEDIA_CTRL_MUTE;
-                        BTRMGRLOG_DEBUG (" Mute set success \n");
+                        BTRMGRLOG_TRACE (" Mute set success \n");
 #ifdef RDKTV_PERSIST_VOLUME_SKY
                         btrMgr_SetLastMuteState(0, TRUE);
 #endif
@@ -4927,7 +4927,7 @@ btrMgr_MediaControl (
                         lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_ui8mediaDevVolume= ui8CurVolume;
                         lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_ui8mediaDevMute  = FALSE;
                         lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_enmediaCtrlCmd   = BTRMGR_MEDIA_CTRL_UNMUTE;
-                        BTRMGRLOG_DEBUG (" UnMute set success \n");
+                        BTRMGRLOG_TRACE (" UnMute set success \n");
 #ifdef RDKTV_PERSIST_VOLUME_SKY
                         btrMgr_SetLastMuteState(0, FALSE);
 #endif
@@ -5107,7 +5107,7 @@ BTRMGR_SetDeviceVolumeMute (
     }
 
     lenBtrCoreRet = BTRCore_GetDeviceTypeClass(ghBTRCoreHdl, ahBTRMgrDevHdl, &lenBtrCoreDevTy, &lenBtrCoreDevCl);
-    BTRMGRLOG_DEBUG ("Status = %d\t Device Type = %d\t Device Class = %x\n", lenBtrCoreRet, lenBtrCoreDevTy, lenBtrCoreDevCl);
+    BTRMGRLOG_TRACE ("Status = %d\t Device Type = %d\t Device Class = %x\n", lenBtrCoreRet, lenBtrCoreDevTy, lenBtrCoreDevCl);
 
 #ifdef RDKTV_PERSIST_VOLUME_SKY
     btrMgr_GetLastVolume(0, &lui8Volume);
@@ -5125,9 +5125,8 @@ BTRMGR_SetDeviceVolumeMute (
     else if (aui8Volume < lui8Volume)
         lstMediaDeviceStatus.m_enmediaCtrlCmd   = BTRMGR_MEDIA_CTRL_VOLUMEDOWN;
     
-
     if ((lenBtrMgrRet = btrMgr_MediaControl(aui8AdapterIdx, ahBTRMgrDevHdl, &lstMediaDeviceStatus, lenBtrCoreDevTy, lenBtrCoreDevCl, &lstBTRCoreMediaCData)) == eBTRMgrSuccess) {
-        BTRMGRLOG_INFO ("Device Handle(%lld) AVRCP audio out volume Set Success\n", ahBTRMgrDevHdl);
+        BTRMGRLOG_TRACE ("Device Handle(%lld) AVRCP audio out volume Set Success\n", ahBTRMgrDevHdl);
         if (BTRMgr_SO_SetVolume(gstBTRMgrStreamingInfo.hBTRMgrSoHdl, BTRMGR_SO_MAX_VOLUME) != eBTRMgrSuccess) {
             BTRMGRLOG_ERROR ("Device Handle(%lld) AVRCP audio-out SO volume Set fail\n", ahBTRMgrDevHdl);
         }
@@ -5159,14 +5158,22 @@ BTRMGR_SetDeviceVolumeMute (
         lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_ui8mediaDevVolume = aui8Volume;
         lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_ui8mediaDevMute   = aui8Mute;
 
-        if ((abMuted != lbMuted) && abMuted)
+        if ((abMuted != lbMuted) && abMuted) {
             lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_enmediaCtrlCmd = BTRMGR_MEDIA_CTRL_MUTE;
-        else if ((abMuted != lbMuted) && !abMuted)
+            BTRMGRLOG_INFO ("Device Mute status changed, Set to Mute\n");
+        }
+        else if ((abMuted != lbMuted) && !abMuted) {
             lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_enmediaCtrlCmd = BTRMGR_MEDIA_CTRL_UNMUTE;
-        else if (aui8Volume > lui8Volume)
+            BTRMGRLOG_INFO ("Device Mute status changed, Set to Unmute\n");
+        }
+        else if (aui8Volume > lui8Volume) {
             lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_enmediaCtrlCmd = BTRMGR_MEDIA_CTRL_VOLUMEUP;
-        else if (aui8Volume < lui8Volume)
+            BTRMGRLOG_INFO ("Device Volume status changed, VolumeUp Prev Vol:%d Curr Vol:%d\n",lui8Volume, aui8Volume);
+        }
+        else if (aui8Volume < lui8Volume) {
             lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_enmediaCtrlCmd = BTRMGR_MEDIA_CTRL_VOLUMEDOWN;
+            BTRMGRLOG_INFO ("Device Volume status changed, VolumeDown Prev Vol:%d Curr Vol:%d\n",lui8Volume, aui8Volume);
+        }
         else
             lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_enmediaCtrlCmd = BTRMGR_MEDIA_CTRL_UNKNOWN;
 
@@ -5681,7 +5688,7 @@ btrMgr_SetLastVolume (
         return eBTRMgrFailure;
     }
 
-    BTRMGRLOG_INFO ("set volume %d.\n",volume);
+    BTRMGRLOG_TRACE ("set volume %d.\n",volume);
     return eBTRMgrSuccess;
 }
 
@@ -5703,7 +5710,7 @@ btrMgr_GetLastVolume (
     }
 
     *pVolume = VolumePersistentData.Volume;
-    BTRMGRLOG_INFO ("get volume %d \n",*pVolume);
+    BTRMGRLOG_TRACE ("get volume %d \n",*pVolume);
     return eBTRMgrSuccess;
 }
 
@@ -5729,7 +5736,7 @@ btrMgr_SetLastMuteState (
         return eBTRMgrFailure;
     }
 
-    BTRMGRLOG_INFO (" set mute %s.\n", muted ? "true":"false");
+    BTRMGRLOG_TRACE (" set mute %s.\n", muted ? "true":"false");
     return eBTRMgrSuccess;
 }
 
@@ -5751,7 +5758,7 @@ btrMgr_GetLastMuteState (
     }
 
     *pMute =  (unsigned char)((!strncasecmp(MutePersistentData.Mute, "true", 4)) ? 1 : 0 );
-    BTRMGRLOG_INFO (" get mute %s.\n", *pMute ? "true":"false");
+    BTRMGRLOG_TRACE (" get mute %s.\n", *pMute ? "true":"false");
     return eBTRMgrSuccess;
 }
 #endif

@@ -898,7 +898,7 @@ BTRMgr_SO_GstSetVolume (
     volume = (GstElement*)pstBtrMgrSoGst->pVolume;
 
 
-    BTRMGRLOG_DEBUG("Volume at StreamOut Gst = %d, %f\n", ui8Volume, ui8Volume/255.0);
+    BTRMGRLOG_TRACE("Volume at StreamOut Gst = %d, %f\n", ui8Volume, ui8Volume/255.0);
     g_object_set (volume, "volume", (double)(ui8Volume/255.0),  NULL);
 
     return eBTRMgrSOGstSuccess;
@@ -943,7 +943,7 @@ BTRMgr_SO_GstSetMute (
 
     volume = (GstElement*)pstBtrMgrSoGst->pVolume;
     g_object_set (volume, "mute", mute,  NULL);
-    BTRMGRLOG_DEBUG("Set mute at StreamOut %d \n", mute );
+    BTRMGRLOG_TRACE("Set mute at StreamOut %d \n", mute );
 
     return eBTRMgrSOGstSuccess;
 }

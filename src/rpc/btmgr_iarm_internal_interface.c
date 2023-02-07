@@ -1102,7 +1102,7 @@ btrMgr_SetDeviceVolumeMute (
     BTRMGR_Result_t  rc = BTRMGR_RESULT_SUCCESS;
     BTRMGR_IARMDeviceVolumeMute_t *pdevvolmut = (BTRMGR_IARMDeviceVolumeMute_t*)arg;
 
-    BTRMGRLOG_INFO ("Entering\n");
+    BTRMGRLOG_TRACE ("Entering\n");
 
     if (!gIsBTRMGR_Internal_Inited) {
 	retCode = IARM_RESULT_INVALID_STATE;
@@ -1118,7 +1118,7 @@ btrMgr_SetDeviceVolumeMute (
 
     rc = BTRMGR_SetDeviceVolumeMute(pdevvolmut->m_adapterIndex, pdevvolmut->m_deviceHandle, pdevvolmut->m_deviceOpType , pdevvolmut->m_volume, pdevvolmut->m_mute);
     if (BTRMGR_RESULT_SUCCESS == rc) {
-	BTRMGRLOG_INFO ("Success\n");
+	BTRMGRLOG_TRACE ("Success\n");
     }
     else {
 	retCode = IARM_RESULT_IPCCORE_FAIL; /* We do not have other IARM Error code to describe this. */
@@ -1959,7 +1959,7 @@ btrMgr_EventCallback (
     IARM_Result_t           lenIarmResult   = IARM_RESULT_SUCCESS;
     BTRMGR_Result_t         lenBtrMgrResult = BTRMGR_RESULT_SUCCESS;
 
-    BTRMGRLOG_INFO ("Entering\n");
+    BTRMGRLOG_TRACE ("Entering\n");
 
     MEMCPY_S(&lstEventMessage,sizeof(BTRMGR_EventMessage_t), &astEventMessage, sizeof(BTRMGR_EventMessage_t));
 
