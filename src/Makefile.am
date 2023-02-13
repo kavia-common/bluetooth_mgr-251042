@@ -17,7 +17,7 @@
 # limitations under the License.
 ##########################################################################
 if LE_ONLY
-SUBDIRS = persistIf sysDiag columbo leOnboarding rpc ifce
+SUBDIRS = persistIf sysDiag columbo leOnboarding batteryService rpc ifce
 else
 SUBDIRS = audioCap streamOut streamIn persistIf sysDiag columbo leOnboarding rpc ifce
 endif

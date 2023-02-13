@@ -382,7 +382,7 @@ BTRMGR_GetDiscoveredDevices (
     rbusObject_t outParams ;
     rbusObject_Init(&inParams, NULL);
     rbusObject_Init(&outParams, NULL);
-    rbusValue_t numOfDevice;
+    rbusValue_t numOfDevice = NULL;
     rbusValue_t subObject[BTRMGR_LE_DEVICE_COUNT_MAX];
     rbusObject_t obj[BTRMGR_LE_DEVICE_COUNT_MAX];
     rbusValue_t deviceHandle[BTRMGR_LE_DEVICE_COUNT_MAX], deviceName[BTRMGR_LE_DEVICE_COUNT_MAX], deviceAdd[BTRMGR_LE_DEVICE_COUNT_MAX], deviceType[BTRMGR_LE_DEVICE_COUNT_MAX];
@@ -529,7 +529,7 @@ BTRMGR_GetPairedDevices (
     BTRMGR_Result_t rc = BTRMGR_RESULT_SUCCESS;
     rbusError_t ret = RBUS_ERROR_SUCCESS;
     rbusObject_t inParams , outParams;
-    rbusValue_t numOfDevice;
+    rbusValue_t numOfDevice = NULL;
     rbusObject_Init(&inParams, NULL);
     rbusObject_Init(&outParams, NULL);
     char object_name[BTRMGR_STR_LEN] = "\0";
@@ -633,8 +633,8 @@ BTRMGR_ConnectToDevice (
     }
     else {
         BTRMGRLOG_INFO ("rbusMethod_Invoke success and end of BTRMGR_connectDevice = %d\n", retCode);
-        rbusObject_Release(inParams);
     }
+    rbusObject_Release(inParams);
 
     return rc;
 }
@@ -652,17 +652,12 @@ BTRMGR_DisconnectFromDevice (
     rbusError_t retCode = RBUS_ERROR_SUCCESS;
     rbusSetOptions_t opts;
     opts.commit = true;
-    //BTRMGR_IARMConnectDevice_t disConnectToDevice;
 
     if ((BTRMGR_ADAPTER_COUNT_MAX < index_of_adapter) || (0 == btrHandle)) {
         rc = BTRMGR_RESULT_INVALID_INPUT;
         BTRMGRLOG_ERROR ("Input is invalid\n");
         return rc;
     }
-
-
-    /*disConnectToDevice.m_adapterIndex = index_of_adapter;
-    disConnectToDevice.m_deviceHandle = handle;*/
 
     BTRMGRLOG_INFO("in BTRMGR_DisconnectFromDevice before rbus_set calling \n");
     rbusValue_t value;
@@ -697,8 +692,8 @@ BTRMGR_GetDeviceProperties (
     rbusObject_Init(&inParams, NULL);
     rbusObject_Init(&outParams, NULL);
 
-    rbusValue_t numOfService;
-    rbusValue_t deviceHandle, deviceName, deviceAdd, device_rssi, isPaired, isConnected, vendorID, profileID, profileName;
+    rbusValue_t numOfService = NULL;
+    rbusValue_t deviceHandle = NULL, deviceName = NULL, deviceAdd = NULL, device_rssi = NULL, isPaired = NULL, isConnected = NULL, vendorID = NULL, profileID = NULL, profileName = NULL;
 
     if ((BTRMGR_ADAPTER_COUNT_MAX < index_of_adapter) || (0 == btrHandle) || (NULL == pDeviceProperty)) {
         rc = BTRMGR_RESULT_INVALID_INPUT;
@@ -768,7 +763,6 @@ BTRMGR_Result_t BTRMGR_LE_SetServiceInfo(unsigned char aui8AdapterIdx, char *aUU
 
     BTRMGRLOG_INFO("Enter BTRMGR_LE_SetServiceInfo\n");
     rbusObject_Init(&inParams, NULL);
-    rbusObject_Init(&outParams, NULL);
 
     rbusValue_Init(&value);
     rbusValue_SetString(value, aUUID);
@@ -792,6 +786,7 @@ BTRMGR_Result_t BTRMGR_LE_SetServiceInfo(unsigned char aui8AdapterIdx, char *aUU
         rc = BTRMGR_RESULT_GENERIC_FAILURE;
         BTRMGRLOG_ERROR("Failed; RetCode = %d\n", ret);
     }
+    rbusObject_Release(inParams);
 
     return rc;
 }
@@ -807,7 +802,6 @@ BTRMGR_Result_t BTRMGR_LE_SetGattInfo(unsigned char aui8AdapterIdx, char *aParen
     if ((NULL != aParentUUID) && (NULL != aUUID))
     {
         rbusObject_Init(&inParams, NULL);
-        rbusObject_Init(&outParams, NULL);
 
         rbusValue_Init(&value);
         rbusValue_SetString(value, aParentUUID);
@@ -836,6 +830,7 @@ BTRMGR_Result_t BTRMGR_LE_SetGattInfo(unsigned char aui8AdapterIdx, char *aParen
             rc = BTRMGR_RESULT_GENERIC_FAILURE;
             BTRMGRLOG_ERROR("Failed; RetCode = %d\n", retCode);
         }
+        rbusObject_Release(inParams);
     }
     return rc;
 }
@@ -855,9 +850,6 @@ BTRMGR_SysDiagInfo(
     rbusValue_t value;
     rbusValue_t diagInfo = NULL;
     int InfoLen;
-    //BTRMGR_IARMDiagInfo_t lDiagInfo;
-
-    //memset(&lDiagInfo, 0, sizeof(BTRMGR_IARMDiagInfo_t));
 
     if (BTRMGR_ADAPTER_COUNT_MAX < aui8AdapterIdx) {
         lenBtrMgrResult = BTRMGR_RESULT_INVALID_INPUT;
@@ -888,7 +880,6 @@ BTRMGR_SysDiagInfo(
     BTRMGRLOG_INFO("calling  BTRMGR_RBUS_METHOD_GET_SYS_DIAG_INFO \n");
     ret = rbusMethod_Invoke(handle, BTRMGR_RBUS_METHOD_GET_SYS_DIAG_INFO, inParams, &outParams);
 
-    rbusObject_Release(inParams);
     if ( ret == RBUS_ERROR_SUCCESS)
     {
         if (BTRMGR_LE_OP_READ_VALUE == aOpType)
@@ -903,6 +894,8 @@ BTRMGR_SysDiagInfo(
             lenBtrMgrResult = BTRMGR_RESULT_GENERIC_FAILURE;
             BTRMGRLOG_INFO ("Failed with error [%d]\n", ret);
     }
+    rbusObject_Release(inParams);
+    rbusObject_Release(outParams);
 
     return lenBtrMgrResult;
 }
@@ -1027,9 +1020,8 @@ BTRMGR_Result_t BTRMGR_LE_StartAdvertisement(unsigned char aui8AdapterIdx, BTRMG
 
     BTRMGRLOG_INFO("calling  BTRMGR_RBUS_METHOD_LE_START_ADVERTISEMENT \n");
 
-    // TODO: inParams - Not initialized
+    //Just invoking BTRMGR_RBUS_METHOD_LE_START_ADVERTISEMENT , not passing/getting any values from or to internel to externel so initilization is not required.
     rbusObject_Init(&inParams, NULL);
-    rbusObject_Init(&outParams, NULL);
 
     retCode = rbusMethod_Invoke(handle, BTRMGR_RBUS_METHOD_LE_START_ADVERTISEMENT, inParams, &outParams);
     if (RBUS_ERROR_SUCCESS == retCode)
@@ -1040,6 +1032,7 @@ BTRMGR_Result_t BTRMGR_LE_StartAdvertisement(unsigned char aui8AdapterIdx, BTRMG
         rc = BTRMGR_RESULT_GENERIC_FAILURE;
         BTRMGRLOG_ERROR("Failed; RetCode = %d\n", retCode);
     }
+    rbusObject_Release(inParams);
 
     return rc;
 }
@@ -1056,7 +1049,6 @@ BTRMGR_Result_t BTRMGR_LE_StopAdvertisement(unsigned char aui8AdapterIdx)
     BTRMGRLOG_INFO("calling  BTRMGR_RBUS_METHOD_LE_STOP_ADVERTISEMENT \n");
     //TODO: Initilization is not required, just invoking method to call stop advertisement fun
     rbusObject_Init(&inParams, NULL);
-    rbusObject_Init(&outParams, NULL);
 
     retCode = rbusMethod_Invoke(handle, BTRMGR_RBUS_METHOD_LE_STOP_ADVERTISEMENT, inParams, &outParams);
 
@@ -1068,6 +1060,7 @@ BTRMGR_Result_t BTRMGR_LE_StopAdvertisement(unsigned char aui8AdapterIdx)
         rc = BTRMGR_RESULT_GENERIC_FAILURE;
         BTRMGRLOG_ERROR("Failed; RetCode = %d\n", retCode);
     }
+    rbusObject_Release(inParams);
 
     return rc;
 }
@@ -1216,7 +1209,7 @@ btrMgrdeviceCallback (
     {
         BTRMGRLOG_INFO("recived event name = %s\n", event->name);
 
-        rbusValue_t discDeviceName =NULL, discDeviceAdd =NULL, discdeviceHandle = NULL, discDeviceType;
+        rbusValue_t discDeviceName =NULL, discDeviceAdd =NULL, discdeviceHandle = NULL, discDeviceType = NULL;
 
         discdeviceHandle = rbusObject_GetValue(event->data,"DiscDeviceHandle");
         discDeviceName = rbusObject_GetValue(event->data,"DiscDeviceName");
@@ -1305,7 +1298,7 @@ btrMgrdeviceCallback (
         BTRMGRLOG_INFO("Device Type - %d \n",newEvent.m_batteryInfo.m_deviceType);
 
         BatteryInfoUuid = rbusObject_GetValue(event->data,"BatteryInfoUuid");
-        snprintf(newEvent.m_batteryInfo.m_uuid, (BTRMGR_NAME_LEN_MAX - 1), "%s", rbusValue_GetBytes(BatteryInfoUuid, &UuidLen));
+        snprintf(newEvent.m_batteryInfo.m_uuid, (BTRMGR_UUID_STR_LEN_MAX - 1), "%s", rbusValue_GetBytes(BatteryInfoUuid, &UuidLen));
         newEvent.m_batteryInfo.m_uuid[UuidLen] = '\0';
         BTRMGRLOG_INFO("UUID - %s \n",newEvent.m_batteryInfo.m_uuid);
 
@@ -1315,17 +1308,17 @@ btrMgrdeviceCallback (
 
         if (!strcmp(newEvent.m_batteryInfo.m_uuid,BTRMGR_UUID_BATTERY_LEVEL)) {
             BatteryInfoBatteryLevel = rbusObject_GetValue(event->data,"BatteryInfoBatteryLevel");
-            snprintf(newEvent.m_batteryInfo.m_notifyData, (BTRMGR_NAME_LEN_MAX - 1), "%s", rbusValue_GetBytes(BatteryInfoBatteryLevel, &NotifyDataLen));
+            snprintf(newEvent.m_batteryInfo.m_notifyData, (BTRMGR_MAX_DEV_OP_DATA_LEN - 1), "%s", rbusValue_GetBytes(BatteryInfoBatteryLevel, &NotifyDataLen));
             newEvent.m_batteryInfo.m_notifyData[NotifyDataLen] = '\0';
             BTRMGRLOG_INFO("Notification value : Battery Level - %s\n",newEvent.m_batteryInfo.m_notifyData);
         } else if (!strcmp(newEvent.m_batteryInfo.m_uuid,BTRMGR_UUID_BATTERY_ERROR_VALUES)) {
             BatteryInfoErrorValues = rbusObject_GetValue(event->data,"BatteryInfoErrorValues");
-            snprintf(newEvent.m_batteryInfo.m_notifyData, (BTRMGR_NAME_LEN_MAX - 1), "%s", rbusValue_GetBytes(BatteryInfoErrorValues, &NotifyDataLen));
+            snprintf(newEvent.m_batteryInfo.m_notifyData, (BTRMGR_MAX_DEV_OP_DATA_LEN - 1), "%s", rbusValue_GetBytes(BatteryInfoErrorValues, &NotifyDataLen));
             newEvent.m_batteryInfo.m_notifyData[NotifyDataLen] = '\0';
             BTRMGRLOG_INFO("Notification value : Battery Error Values - %s\n",newEvent.m_batteryInfo.m_notifyData);
         } else if (!strcmp(newEvent.m_batteryInfo.m_uuid,BTRMGR_UUID_BATTERY_FLAGS)) {
             BatteryInfoFlags = rbusObject_GetValue(event->data,"BatteryInfoFlags");
-            snprintf(newEvent.m_batteryInfo.m_notifyData, (BTRMGR_NAME_LEN_MAX - 1), "%s", rbusValue_GetBytes(BatteryInfoFlags, &NotifyDataLen));
+            snprintf(newEvent.m_batteryInfo.m_notifyData, (BTRMGR_MAX_DEV_OP_DATA_LEN - 1), "%s", rbusValue_GetBytes(BatteryInfoFlags, &NotifyDataLen));
             newEvent.m_batteryInfo.m_notifyData[NotifyDataLen] = '\0';
             BTRMGRLOG_INFO("Notification value : Battery Info Flags - %s\n",newEvent.m_batteryInfo.m_notifyData);
         }

@@ -193,8 +193,9 @@ BTRMGR_Result_t eventCallback (BTRMGR_EventMessage_t event)
          }
          else if (BTRMGR_LE_OP_READ_VALUE == event.m_deviceOpInfo.m_leOpType)
          {
+             printf("received OP_READ event for UUID %s\n", event.m_deviceOpInfo.m_uuid);
+#if 0
              BTRMGR_SysDiagInfo(0, event.m_deviceOpInfo.m_uuid, event.m_deviceOpInfo.m_writeData, event.m_deviceOpInfo.m_leOpType);
-             printf("Writing %s for UUID %s\n", event.m_deviceOpInfo.m_writeData, event.m_deviceOpInfo.m_uuid);
 
              /* Send event response */
              BTRMGR_EventResponse_t  lstBtrMgrEvtRsp;
@@ -207,6 +208,7 @@ BTRMGR_Result_t eventCallback (BTRMGR_EventMessage_t event)
                  printf("Failed to send event response");
              }
              gDeviceHandle = 0;
+#endif
          }
          break;
      case BTRMGR_EVENT_BATTERY_INFO:

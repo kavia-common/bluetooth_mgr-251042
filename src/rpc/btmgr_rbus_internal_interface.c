@@ -237,11 +237,6 @@ btrMgr_GetDiscoveredDevices (
     char object_name[BTRMGR_STR_LEN] = "\0";
     int i=0;
   
-    for(int j = 0; j < BTRMGR_LE_DEVICE_COUNT_MAX; j++)
-    {
-        rbusObject_Init(&subobj[j], NULL);
-    }
-
     if (!gIsBTRMGR_Internal_Inited) {
         retCode = RBUS_ERROR_INVALID_INPUT;;
         BTRMGRLOG_ERROR ("BTRMgr is not Inited\n");
@@ -267,6 +262,8 @@ btrMgr_GetDiscoveredDevices (
                            discoveredDevices.m_numOfDevices, discoveredDevices.m_deviceProperty[i].m_deviceHandle,
                            discoveredDevices.m_deviceProperty[i].m_name, discoveredDevices.m_deviceProperty[i].m_deviceAddress);
            {
+              rbusObject_Init(&subobj[i], NULL);
+
               rbusValue_Init(&value);
               rbusValue_SetUInt64(value, (uint64_t)discoveredDevices.m_deviceProperty[i].m_deviceHandle);
               rbusObject_SetValue(subobj[i], "DeviceHandle", value);
@@ -388,11 +385,6 @@ btrMgr_GetPairedDevices (
     char object_name[BTRMGR_STR_LEN] = "\0";
     int i=0;
 
-    for(int j = 0; j < BTRMGR_LE_DEVICE_COUNT_MAX; j++)
-    {
-        rbusObject_Init(&subobj[j], NULL);
-    }
-
     if (!gIsBTRMGR_Internal_Inited) {
         retCode = RBUS_ERROR_INVALID_INPUT;;
         BTRMGRLOG_ERROR ("BTRMgr is not Inited\n");
@@ -416,6 +408,8 @@ btrMgr_GetPairedDevices (
 
         while((i< pairedDevices.m_numOfDevices) && (i < BTRMGR_LE_DEVICE_COUNT_MAX))
         {
+
+            rbusObject_Init(&subobj[i], NULL);
 
             rbusValue_Init(&value);
             rbusValue_SetUInt64(value, (uint64_t)pairedDevices.m_deviceProperty[i].m_deviceHandle);
@@ -457,6 +451,7 @@ btrMgr_GetPairedDevices (
         retCode = RBUS_ERROR_INVALID_OPERATION;
         BTRMGRLOG_ERROR ("Failed; RetCode = %d\n", rc);
     }
+
     BTRMGRLOG_INFO ("Exit... \n");
     return retCode;
 }
@@ -468,7 +463,7 @@ btrMgr_ConnectToDevice (
     (void) handle;
     rbusError_t   retCode = RBUS_ERROR_SUCCESS;
     BTRMGR_Result_t  rc = BTRMGR_RESULT_SUCCESS;
-    rbusValue_t btrHandle, deviceType_flag;
+    rbusValue_t btrHandle = NULL, deviceType_flag = NULL;
 
     BTRMGRLOG_INFO ("Entering\n");
 
@@ -537,7 +532,7 @@ btrMgr_GetDeviceProperties (
     BTRMGR_Result_t  rc = BTRMGR_RESULT_SUCCESS;
 
     BTRMGR_DevicesProperty_t deviceProperty;
-    rbusValue_t value, btrHandle;
+    rbusValue_t value, btrHandle = NULL;
 
     if (!gIsBTRMGR_Internal_Inited) {
         retCode = RBUS_ERROR_INVALID_INPUT;;
@@ -626,12 +621,11 @@ btrMgr_LeSetServiceInfo(
 {
     rbusError_t   retCode = RBUS_ERROR_SUCCESS;
     BTRMGR_Result_t  rc = BTRMGR_RESULT_SUCCESS;
-    rbusValue_t UUID, opType;
+    rbusValue_t UUID = NULL, opType = NULL;
     char m_UUID[BTRMGR_MAX_STR_LEN]= {};
     unsigned char m_ServiceType;
 
     BTRMGRLOG_ERROR("Entering......\n");
-    //BTRMGR_IARMGATTServiceInfo_t* lpstGattServiceInfo = (BTRMGR_IARMGATTServiceInfo_t *)arg;
 
     if (!gIsBTRMGR_Internal_Inited) {
         retCode = RBUS_ERROR_NOT_INITIALIZED;
@@ -671,7 +665,7 @@ btrMgr_LeSetGattInfo(
     BTRMGR_Result_t  rc = BTRMGR_RESULT_SUCCESS;
     rbusError_t ret = RBUS_ERROR_SUCCESS;
 
-    rbusValue_t parentUUID, CharUUID, propertyValue;
+    rbusValue_t parentUUID = NULL, CharUUID = NULL, propertyValue = NULL;
     BTRMGR_RBUSGATTInfo_t lstGattInfo ;
 
     if (!gIsBTRMGR_Internal_Inited) {
@@ -716,7 +710,7 @@ btrMgr_SysDiagInfo(
     char diagInfo[BTRMGR_MAX_STR_LEN] = {};
     char diagElement[BTRMGR_MAX_STR_LEN] ={};
 
-    rbusValue_t value, m_UUID, m_OpType, m_DiagInfo;
+    rbusValue_t value, m_UUID = NULL, m_OpType = NULL, m_DiagInfo = NULL;
     BTRMGRLOG_INFO("Entering\n");
 
     if (!gIsBTRMGR_Internal_Inited) {
@@ -937,7 +931,7 @@ btrMgr_SetEventResponse (
         return retCode;
     }
 
-    rbusValue_t deviceHandle, eventType, eventResp;
+    rbusValue_t deviceHandle = NULL, eventType = NULL, eventResp = NULL;
 
     deviceHandle = rbusObject_GetValue(inParams,"DeviceHandle");
     eventType    = rbusObject_GetValue(inParams,"DeviceEventType");

@@ -394,6 +394,7 @@ AC_CONFIG_FILES([Makefile
                  src/sysDiag/Makefile
                  src/columbo/Makefile
                  src/leOnboarding/Makefile
+                 src/batteryService/Makefile
                  tests/Makefile
                  tests/streamInOut/Makefile])
 

@@ -52,7 +52,9 @@
 #include "btrMgr_Columbo.h"
 #include "btrMgr_LEOnboarding.h"
 
+
 #ifdef LE_MODE
+#include "btrMgr_batteryService.h"
 #include "btrMgr_platform_spec.h"
 #endif
 
@@ -69,12 +71,31 @@
 #define BTRMGR_DISCOVERY_HOLD_OFF_TIME      120
 #define BTRMGR_UNITACTIVATION_STATUS_CHECK_TIME_INTERVAL 20
 
-#define BTRMGR_BATTERY_DISCOVERY_TIMEOUT       360
-#define BTRMGR_BATTERY_DISCOVERY_TIME_INTERVAL 30
-#define BTRMGR_PAIRING_MAX_WAIT_TIME           10
-#define BTRMGR_BATTERY_CONNECT_TIME_INTERVAL   10
+#define BTRMGR_BATTERY_DISCOVERY_TIMEOUT            360
+#define BTRMGR_BATTERY_DISCOVERY_TIME_INTERVAL      30
+#define BTRMGR_PAIRING_MAX_WAIT_TIME                10
+#define BTRMGR_BATTERY_CONNECT_TIME_INTERVAL        15
+#define BTRMGR_BATTERY_START_NOTIFY_TIME_INTERVAL   20
+#define MAX_FIRMWARE_FILES                          5
+
+
+typedef enum _BTRMGR_DiscoveryState_t {
+    BTRMGR_DISCOVERY_ST_UNKNOWN,
+    BTRMGR_DISCOVERY_ST_STARTED,
+    BTRMGR_DISCOVERY_ST_PAUSED,
+    BTRMGR_DISCOVERY_ST_RESUMED,
+    BTRMGR_DISCOVERY_ST_STOPPED,
+} BTRMGR_DiscoveryState_t;
 
 #ifndef LE_MODE
+
+typedef enum _enBTRMGRStartupAudio {
+    BTRMGR_STARTUP_AUD_INPROGRESS,
+    BTRMGR_STARTUP_AUD_SKIPPED,
+    BTRMGR_STARTUP_AUD_COMPLETED,
+    BTRMGR_STARTUP_AUD_UNKNOWN,
+} enBTRMGRStartupAudio;
+
 // Move to private header ?
 typedef struct _stBTRMgrStreamingInfo {
     tBTRMgrAcHdl            hBTRMgrAcHdl;
@@ -87,23 +108,13 @@ typedef struct _stBTRMgrStreamingInfo {
     unsigned                bitsPerSample;
     int                     i32BytesToEncode;
 } stBTRMgrStreamingInfo;
-#endif
 
-typedef enum _BTRMGR_DiscoveryState_t {
-    BTRMGR_DISCOVERY_ST_UNKNOWN,
-    BTRMGR_DISCOVERY_ST_STARTED,
-    BTRMGR_DISCOVERY_ST_PAUSED,
-    BTRMGR_DISCOVERY_ST_RESUMED,
-    BTRMGR_DISCOVERY_ST_STOPPED,
-} BTRMGR_DiscoveryState_t;
+#else
 
-#ifndef LE_MODE
-typedef enum _enBTRMGRStartupAudio {
-    BTRMGR_STARTUP_AUD_INPROGRESS,
-    BTRMGR_STARTUP_AUD_SKIPPED,
-    BTRMGR_STARTUP_AUD_COMPLETED,
-    BTRMGR_STARTUP_AUD_UNKNOWN,
-} enBTRMGRStartupAudio;
+typedef struct _stBTRMgrBatteryInfo {
+    tBTRMgrBatteryHdl       hBTRMgrBatteryHdl;
+} stBTRMgrBatteryInfo;
+
 #endif
 
 typedef struct _BTRMGR_DiscoveryHandle_t {
@@ -113,6 +124,7 @@ typedef struct _BTRMGR_DiscoveryHandle_t {
 } BTRMGR_DiscoveryHandle_t;
 
 //TODO: Move to a local handle. Mutex protect all
+static GMainContext*                    gmainContext                = NULL;
 static tBTRCoreHandle                   ghBTRCoreHdl                = NULL;
 static tBTRMgrPIHdl                     ghBTRMgrPiHdl               = NULL;
 static tBTRMgrSDHdl                     ghBTRMgrSdHdl               = NULL;
@@ -146,18 +158,18 @@ static volatile guint                   gConnPwrStChangeTimeOutRef  = 0;
 static volatile guint                   gConnPairCompRstTimeOutRef  = 0;
 static volatile guint                   gAuthDisconnDevTimeOutRef   = 0;
 static volatile unsigned int            gIsAdapterDiscovering       = 0;
+static volatile guint                   deviceActstChangeTimeOutRef = 0;
 
 static BTRMGR_DeviceOperationType_t     gBgDiscoveryType            = BTRMGR_DEVICE_OP_TYPE_UNKNOWN;
 #ifndef LE_MODE
 static BTRMGR_Events_t                  gMediaPlaybackStPrev        = BTRMGR_EVENT_MAX;
 static enBTRMGRStartupAudio             gIsAudOutStartupInProgress  = BTRMGR_STARTUP_AUD_UNKNOWN;
+static char                             gLeReadOpResponse[BTRMGR_MAX_DEV_OP_DATA_LEN] = "\0";
 #endif
 
 static void*                            gpvMainLoop                 = NULL;
 static void*                            gpvMainLoopThread           = NULL;
-
 static BTRMGR_EventCallback             gfpcBBTRMgrEventOut         = NULL;
-static char                             gLeReadOpResponse[BTRMGR_MAX_DEV_OP_DATA_LEN] = "\0";
 static BOOLEAN                          gIsAdvertisementSet         = FALSE;
 static BOOLEAN                          gIsDeviceAdvertising        = FALSE;
 static BOOLEAN                          gIsDiscoveryOpInternal      = FALSE;
@@ -171,8 +183,17 @@ static BOOLEAN                          gXbbConnected               = FALSE;
 static unsigned int                     gTimeoutSeconds             = 0;
 static unsigned int                     gBatteryConnectRetry        = 0;
 static BTRMgrDeviceHandle               gBatteryDevHandle           = 0;
+static unsigned int                     gConnectionCheckAttempt     = 0;
+static stBTRMgrBatteryInfo              gstBTRMgrBatteryInfo;
+static volatile guint                   gGetDisBatDevTimeoutRef     = 0;
+static volatile guint                   gConBatDevTimeoutRef        = 0;
+static volatile guint                   gBatConnStatusTimeotRef     = 0;
+static volatile guint                   gBatStartNotifyTimeoutRef   = 0;
+static volatile guint                   gStartFirmUpTimeoutRef      = 0;
+static volatile guint                   gCheckFirmTimeoutRef        = 0;
 
 // Notify variables
+static volatile guint                   gdeviceActstChangeTimeOutRef = 0;
 static volatile guint                   gProvisionNotifyTimerHdl     = 0;
 static char                             gPrePropertyValue[BTRMGR_MAX_STR_LEN]   = {'\0'};
 #endif
@@ -254,6 +275,23 @@ static inline BTRMGR_DeviceOperationType_t btrMgr_GetDiscoveryDeviceType (BTRMGR
 static inline gboolean btrMgr_isTimeOutSet (void);
 static inline void btrMgr_ClearDiscoveryHoldOffTimer(void);
 static inline void btrMgr_SetDiscoveryHoldOffTimer(unsigned char aui8AdapterIdx);
+static inline void btrMgr_ClearDisconnDevHoldOffTimer(void);
+static inline void btrMgr_SetDisconnDevHoldOffTimer(tBTRCoreDevId aBTRCoreDevId);
+
+#ifdef LE_MODE
+static inline void btrMgr_CheckFirmwareVersionHoldOffTimer(void);
+static inline void btrMgr_StartBatteryFirmwareUpgradeHoldOffTimer(void);
+static inline void btrMgr_SetDiscoverbatteryDevicesHoldOffTimer(void);
+static inline void btrMgr_SetConnectBatteryHoldOffTimer(void);
+static inline void btrMgr_SetBatteryConnectionStatusHoldOffTimer(void);
+static inline void btrMgr_SetBatteryStartNotifyHoldOffTimer(void);
+static inline void btrMgr_ClearBatteryConnectionStatusHoldOffTimer(void);
+static inline void btrMgr_ClearBatteryStartNotifyHoldOffTimer(void);
+static inline void btrMgr_ClearDiscoverbatteryDevicesHoldOffTimer(void);
+static inline void btrMgr_ClearConnectBatteryHoldOffTimer(void);
+static inline void btrMgr_ClearBatteryFirmwareUpgradeHoldOffTimer(void);
+static inline void btrMgr_ClearCheckFirmwareVersionHoldOffTimer(void);
+#endif
 
 //static eBTRMgrRet btrMgr_SetDiscoveryFilter (BTRMGR_DiscoveryHandle_t* ahdiscoveryHdl, BTRMGR_ScanFilter_t aeScanFilterType, void* aFilterValue);
 //static eBTRMgrRet btrMgr_ClearDiscoveryFilter (BTRMGR_DiscoveryHandle_t*   ahdiscoveryHdl);
@@ -349,10 +387,14 @@ static eBTRMgrRet btrMgr_GetLastMuteState(unsigned char aui8AdapterIdx, gboolean
 #ifdef LE_MODE
 // timer function for start notify, the usrData could be UUID
 static gboolean btrMgr_ProvisionNotifyUpdateCb(gpointer usrData);
-
-static gboolean BTRMGR_CheckDeviceActivationStatus(gpointer user_data);
-static gboolean BTRMGR_GetDiscoveredBatteryDevices(gpointer user_data);
-static gboolean BTRMGR_ConnectBatteryDevices(gpointer user_data);
+static gboolean btrMgr_CheckDeviceActivationStatus(gpointer user_data);
+static gboolean btrMgr_GetDiscoveredBatteryDevices(gpointer user_data);
+static gboolean btrMgr_ConnectBatteryDevices(gpointer user_data);
+static eBTRMgrRet btrMgr_BatteryOperations(void);
+static gboolean btrMgr_CheckBatteryConnectionStatus(gpointer user_data);
+static gboolean btrMgr_BatteryTriggerStartNotify(gpointer user_data);
+static gboolean btrMgr_CheckFirmwareVersion(gpointer user_data);
+static gboolean btrMgr_StartBatteryFirmwareUpgrade(gpointer user_data);
 static BTRMGR_Result_t BTRMGR_LE_RemoveServiceInfo(unsigned char aui8AdapterIdx,char *aUUID);
 #endif
 
@@ -735,7 +777,7 @@ btrMgr_ClearDiscoveryHoldOffTimer (
 ) {
     if (gTimeOutRef) {
         BTRMGRLOG_DEBUG ("Cancelling previous Discovery hold off TimeOut Session : %u\n", gTimeOutRef);
-        g_source_remove (gTimeOutRef);
+        g_source_destroy(g_main_context_find_source_by_id(gmainContext, gTimeOutRef));
         gTimeOutRef = 0;
     }
 }
@@ -744,19 +786,167 @@ static inline void
 btrMgr_SetDiscoveryHoldOffTimer (
     unsigned char   aui8AdapterIdx
 ) {
-    gDiscHoldOffTimeOutCbData = aui8AdapterIdx;
-    gTimeOutRef =  g_timeout_add_seconds (BTRMGR_DISCOVERY_HOLD_OFF_TIME, btrMgr_DiscoveryHoldOffTimerCb, (gpointer)&gDiscHoldOffTimeOutCbData);
-    BTRMGRLOG_ERROR ("DiscoveryHoldOffTimeOut set to  +%u  seconds || TimeOutReference : %u\n", BTRMGR_DISCOVERY_HOLD_OFF_TIME, gTimeOutRef);
+    GSource* source = g_timeout_source_new(BTRMGR_DISCOVERY_HOLD_OFF_TIME * 1000);
+    g_source_set_priority(source, G_PRIORITY_DEFAULT);
+    g_source_set_callback(source, btrMgr_DiscoveryHoldOffTimerCb, (gpointer)&gDiscHoldOffTimeOutCbData, NULL);
+
+    gTimeOutRef = g_source_attach(source, gmainContext);
+    g_source_unref(source);
+
+    BTRMGRLOG_WARN ("DiscoveryHoldOffTimeOut set to  +%u  seconds || TimeOutReference : %u\n", BTRMGR_DISCOVERY_HOLD_OFF_TIME, gTimeOutRef);
 }
 
-static void
-btrMgr_DisconnectDeviceHoldOffTimer (
+static inline void
+btrMgr_ClearDisconnDevHoldOffTimer (
+    void
+) {
+    if (gAuthDisconnDevTimeOutRef) {
+        BTRMGRLOG_DEBUG ("Cancelling previous Disconnect hold off TimeOut Session : %u\n", gAuthDisconnDevTimeOutRef);
+        g_source_destroy(g_main_context_find_source_by_id(gmainContext, gAuthDisconnDevTimeOutRef));
+        gAuthDisconnDevTimeOutRef = 0;
+    }
+}
+
+static inline void
+btrMgr_SetDisconnDevHoldOffTimer (
     tBTRCoreDevId    aBTRCoreDevId
 ) {
     tBTRCoreDevId lBTRCoreDevId = aBTRCoreDevId;
-    gAuthDisconnDevTimeOutRef =  g_timeout_add_seconds (1, btrmgr_DisconnectDeviceTimerCb, (gpointer)&lBTRCoreDevId);
-    BTRMGRLOG_ERROR ("DiscoveryHoldOffTimeOut set to  1 second || TimeOutReference : %u\n", gAuthDisconnDevTimeOutRef);
+
+    GSource* source = g_timeout_source_new(1000);
+    g_source_set_priority(source, G_PRIORITY_DEFAULT);
+    g_source_set_callback(source, btrmgr_DisconnectDeviceTimerCb, (gpointer)&lBTRCoreDevId, NULL);
+
+    gAuthDisconnDevTimeOutRef = g_source_attach(source, gmainContext);
+    g_source_unref(source);
+
+    BTRMGRLOG_WARN ("DisconnectHoldOffTimeOut set to  1 second || TimeOutReference : %u\n", gAuthDisconnDevTimeOutRef);
 }
+
+#ifdef LE_MODE
+static inline void
+btrMgr_SetDiscoverbatteryDevicesHoldOffTimer (
+    void
+) {
+    GSource* source = g_timeout_source_new(BTRMGR_BATTERY_DISCOVERY_TIME_INTERVAL * 1000); //TODO: Shouldn't this be BTRMGR_BATTERY_DISCOVERY_TIME_INTERVAL ??
+    g_source_set_priority(source, G_PRIORITY_DEFAULT);
+    g_source_set_callback(source, btrMgr_GetDiscoveredBatteryDevices , NULL, NULL);
+
+    gGetDisBatDevTimeoutRef = g_source_attach(source, gmainContext);
+    g_source_unref(source);
+
+    BTRMGRLOG_INFO ("DiscoverBatteryDeviceHoldOffTimeOut - %u TimeOutReference - %u\n",BTRMGR_BATTERY_DISCOVERY_TIME_INTERVAL,gGetDisBatDevTimeoutRef);
+}
+
+static inline void
+btrMgr_SetConnectBatteryHoldOffTimer (
+    void
+) {
+    GSource* source = g_timeout_source_new(BTRMGR_BATTERY_CONNECT_TIME_INTERVAL * 1000);
+    g_source_set_priority(source, G_PRIORITY_DEFAULT);
+    g_source_set_callback(source, btrMgr_ConnectBatteryDevices , NULL, NULL);
+
+    gConBatDevTimeoutRef = g_source_attach(source, gmainContext);
+    g_source_unref(source);
+
+    BTRMGRLOG_INFO ("ConnectBatteryDeviceHoldOffTimeOut - %u TimeOutReference - %u\n",BTRMGR_BATTERY_CONNECT_TIME_INTERVAL,gConBatDevTimeoutRef);
+}
+
+static inline void
+btrMgr_SetBatteryConnectionStatusHoldOffTimer (void)
+{
+    gBatConnStatusTimeotRef = g_timeout_add_seconds(BTRMGR_BATTERY_CONNECT_TIME_INTERVAL,btrMgr_CheckBatteryConnectionStatus,NULL);
+    BTRMGRLOG_INFO ("ConnectionStatusDeviceHoldOffTimeOut - %u TimeOutReference - %u\n",BTRMGR_BATTERY_CONNECT_TIME_INTERVAL,gBatConnStatusTimeotRef);
+}
+
+static inline void
+btrMgr_SetBatteryStartNotifyHoldOffTimer (void)
+{
+    gBatStartNotifyTimeoutRef = g_timeout_add_seconds(BTRMGR_BATTERY_START_NOTIFY_TIME_INTERVAL,btrMgr_BatteryTriggerStartNotify,NULL);
+    BTRMGRLOG_INFO ("TriggerStartNotifyHoldOffTimeOut - %u TimeOutReference - %u\n",BTRMGR_BATTERY_START_NOTIFY_TIME_INTERVAL,gBatStartNotifyTimeoutRef);
+}
+
+static inline void
+btrMgr_ClearDiscoverbatteryDevicesHoldOffTimer (
+    void
+) {
+    if (gGetDisBatDevTimeoutRef) {
+        BTRMGRLOG_DEBUG ("Cancelling Battery Discovery hold off TimeOut Session : %u\n", gGetDisBatDevTimeoutRef);
+        g_source_destroy(g_main_context_find_source_by_id(gmainContext, gGetDisBatDevTimeoutRef));
+        gGetDisBatDevTimeoutRef = 0;
+    }
+}
+
+static inline void
+btrMgr_ClearConnectBatteryHoldOffTimer (
+    void
+) {
+    if (gConBatDevTimeoutRef) {
+        BTRMGRLOG_DEBUG ("Cancelling Battery Connect hold off TimeOut Session : %u\n", gConBatDevTimeoutRef);
+        g_source_destroy(g_main_context_find_source_by_id(gmainContext, gConBatDevTimeoutRef));
+        gConBatDevTimeoutRef = 0;
+    }
+}
+static inline void
+btrMgr_ClearBatteryConnectionStatusHoldOffTimer (void)
+{
+    if (gBatConnStatusTimeotRef) {
+        BTRMGRLOG_DEBUG ("Cancelling Battery Discovery hold off TimeOut Session : %u\n", gBatConnStatusTimeotRef);
+        g_source_remove (gBatConnStatusTimeotRef);
+        gBatConnStatusTimeotRef = 0;
+    }
+}
+
+static inline void
+btrMgr_ClearBatteryStartNotifyHoldOffTimer (void)
+{
+    if (gBatStartNotifyTimeoutRef) {
+        BTRMGRLOG_DEBUG ("Cancelling Battery Start Notify hold off TimeOut Session : %u\n", gBatStartNotifyTimeoutRef);
+        g_source_remove (gBatStartNotifyTimeoutRef);
+        gBatStartNotifyTimeoutRef = 0;
+    }
+}
+
+static inline void
+btrMgr_StartBatteryFirmwareUpgradeHoldOffTimer (void)
+{
+    GSource* source = g_timeout_source_new(35 * 1000);
+    g_source_set_priority(source, G_PRIORITY_DEFAULT);
+    g_source_set_callback(source, (GSourceFunc)btrMgr_StartBatteryFirmwareUpgrade , NULL, NULL);
+    gStartFirmUpTimeoutRef= g_source_attach(source,(void *)gmainContext);
+    BTRMGRLOG_INFO ("StartBatteryFirmwareUpgradeHoldOffTimeOut - 20 TimeOutReference - %u\n",gStartFirmUpTimeoutRef);
+}
+
+static inline void
+btrMgr_ClearBatteryFirmwareUpgradeHoldOffTimer (void)
+{
+     if (gStartFirmUpTimeoutRef) {
+        BTRMGRLOG_DEBUG ("Cancelling Battery Firmware upgrade hold off TimeOut Session : %u\n", gStartFirmUpTimeoutRef);
+        g_source_destroy(g_main_context_find_source_by_id((void *)gmainContext,gStartFirmUpTimeoutRef));
+        gStartFirmUpTimeoutRef = 0;
+    }
+}
+
+static inline void
+btrMgr_CheckFirmwareVersionHoldOffTimer (void)
+{
+    GSource* source = g_timeout_source_new(300 * 1000);
+    g_source_set_priority(source, G_PRIORITY_DEFAULT);
+    g_source_set_callback(source, (GSourceFunc)btrMgr_CheckFirmwareVersion , NULL, NULL);
+    gCheckFirmTimeoutRef= g_source_attach(source,(void *)gmainContext);
+    BTRMGRLOG_INFO ("CheckFirmwareVersionHoldOffTimeOut - 300 TimeOutReference - %u\n",gCheckFirmTimeoutRef);
+}
+
+static inline void
+btrMgr_ClearCheckFirmwareVersionHoldOffTimer (void)
+{
+     if(gCheckFirmTimeoutRef) {
+        BTRMGRLOG_DEBUG ("Cancelling Check Battery Firmware Version hold off TimeOut Session : %u\n", gCheckFirmTimeoutRef);
+        g_source_destroy(g_main_context_find_source_by_id((void *)gmainContext,gCheckFirmTimeoutRef));
+        gCheckFirmTimeoutRef = 0;
+    }
+}
+#endif
 
 #if 0
 static eBTRMgrRet
@@ -1369,7 +1559,7 @@ btrMgr_MapDevstatusInfoToEventInfo (
     }
     else if (type == BTRMGR_EVENT_BATTERY_INFO) {
         strncpy(apstEventMessage->m_batteryInfo.m_uuid, ((stBTRCoreDevStatusCBInfo*)p_StatusCB)->uuid,
-                    strlen(((stBTRCoreDevStatusCBInfo*)p_StatusCB)->uuid) < BTRMGR_MAX_STR_LEN ? strlen(((stBTRCoreDevStatusCBInfo*)p_StatusCB)->uuid) : BTRMGR_MAX_STR_LEN - 1);
+                    strlen(((stBTRCoreDevStatusCBInfo*)p_StatusCB)->uuid) < BTRMGR_UUID_STR_LEN_MAX ? strlen(((stBTRCoreDevStatusCBInfo*)p_StatusCB)->uuid) : BTRMGR_UUID_STR_LEN_MAX - 1);
         apstEventMessage->m_batteryInfo.m_deviceHandle      = ((stBTRCoreDevStatusCBInfo*)p_StatusCB)->deviceId;
         apstEventMessage->m_batteryInfo.m_deviceType        = btrMgr_MapDeviceTypeFromCore(((stBTRCoreBTDevice*)p_StatusCB)->enDeviceType);
         strncpy(apstEventMessage->m_batteryInfo.m_name, ((stBTRCoreDevStatusCBInfo*)p_StatusCB)->deviceName,
@@ -2459,17 +2649,216 @@ btrMgr_MapUUIDtoDiagElement(
 }
 
 #ifdef LE_MODE
-static gboolean BTRMGR_ConnectBatteryDevices(gpointer user_data)
+static gboolean btrMgr_BatteryTriggerStartNotify(gpointer user_data)
 {
     int rc;
-    BTRMGRLOG_INFO("In BTRMGR_ConnectBatteryDevices \n");
+    rc = BTRMgr_TriggerBatteryStartNotify(gBatteryDevHandle,gstBTRMgrBatteryInfo.hBTRMgrBatteryHdl,ghBTRCoreHdl);
+
+    if (eBTRMgrSuccess == rc) {
+        BTRMGRLOG_INFO ("Performed Start Notify Operation\n");
+    } else {
+        BTRMGRLOG_INFO ("Failed to perform start notify operation\n");
+    }
+
+    btrMgr_ClearBatteryStartNotifyHoldOffTimer();
+    return G_SOURCE_REMOVE;
+}
+
+static gboolean btrMgr_CheckBatteryConnectionStatus(gpointer user_data)
+{
+    int rc;
+    BTRMGRLOG_INFO("In btrMgr_CheckBatteryConnectionstatus \n");
+    if (gXbbConnected != TRUE && gConnectionCheckAttempt < BTRMGR_DEVCONN_CHECK_RETRY_ATTEMPTS) {
+       rc = btrMgr_ConnectToDevice(gDefaultAdapterContext.adapter_number, gBatteryDevHandle, BTRMGR_DEVICE_OP_TYPE_LE, 0, 1);
+       if (BTRMGR_RESULT_SUCCESS == rc) {
+           gXbbConnected = TRUE;
+           /* Started the timer here with 20sec interval to trigger start notify on the characteristics of XBB ,once after
+            * all the characteristics was added successfully on lower layer.
+            */
+           btrMgr_StartBatteryFirmwareUpgradeHoldOffTimer();
+           BTRMGRLOG_INFO ("Connected with Battery successfully after connection lost\n");
+           return G_SOURCE_REMOVE;
+       } else {
+           BTRMGRLOG_INFO ("Connected with Battery failed after connection lost\n");
+       }
+    } else if (gConnectionCheckAttempt >= BTRMGR_DEVCONN_CHECK_RETRY_ATTEMPTS) {
+       BTRMGRLOG_INFO ("Maximum wait time exceeded to connect the XBB after connection lost, Try manually\n");
+       btrMgr_ClearBatteryConnectionStatusHoldOffTimer();
+       return G_SOURCE_REMOVE;
+    } else if (gXbbConnected == TRUE) {
+       btrMgr_StartBatteryFirmwareUpgradeHoldOffTimer();
+       btrMgr_ClearBatteryConnectionStatusHoldOffTimer();
+       return G_SOURCE_REMOVE;
+    }
+    gConnectionCheckAttempt++;
+    return G_SOURCE_CONTINUE;
+}
+
+static gboolean btrMgr_CheckFirmwareVersion(gpointer user_data)
+{
+   int rc;
+   char val[BTRMGR_MAX_STR_LEN] = "\0";
+
+   /* Removed the sources added for firmware upgrade after Battery connect */
+
+   btrMgr_ClearBatteryFirmwareUpgradeHoldOffTimer();
+   rc = BTRMGR_DisconnectFromDevice (gDefaultAdapterContext.adapter_number,gBatteryDevHandle);
+ 
+   if (BTRMGR_RESULT_SUCCESS ==  rc) {
+       BTRMGRLOG_INFO("Disconnected with battery successfully\n");
+   } else {
+       BTRMGRLOG_INFO("Failed to disconnect with the device \n");
+   }
+
+   sleep(5);
+
+   rc = BTRMGR_ConnectToDevice(gDefaultAdapterContext.adapter_number,gBatteryDevHandle,BTRMGR_DEVICE_OP_TYPE_LE);
+
+   if (BTRMGR_RESULT_SUCCESS ==  rc) {
+       BTRMGRLOG_INFO("Connect to battery successfully\n");
+   } else {
+       BTRMGRLOG_INFO("Failed to connect with battery \n");
+   }
+
+   sleep(2);
+
+   if (enBTRCoreSuccess != BTRCore_PerformLEOp(ghBTRCoreHdl,gBatteryDevHandle,BTRMGR_UUID_BATTERY_FIRMWARE_REVISION,1,NULL,val)) {
+       btrMgr_ClearCheckFirmwareVersionHoldOffTimer();
+       return G_SOURCE_REMOVE;
+   }
+
+   if (val !=NULL) {
+        char a1,a2,a3,a4,CurrentVersion[BTRMGR_STR_LEN];
+        sscanf( val, "%02hhX%02hhX%02hhX%02hhX", &a1, &a2, &a3, &a4);
+        sprintf( CurrentVersion ,"%c%c%c%c",a1,a2,a3,a4);
+        BTRMGRLOG_INFO("Loaded Firmware Version in battery - %s \n",CurrentVersion);
+    }
+    btrMgr_SetBatteryStartNotifyHoldOffTimer();
+    btrMgr_ClearCheckFirmwareVersionHoldOffTimer();
+    return G_SOURCE_REMOVE;
+}
+
+static gboolean btrMgr_StartBatteryFirmwareUpgrade(gpointer user_data)
+{
+    int i,nof = 0,j,count,FileLen,k,OTAControlValue = 0;
+    char CurrentVersion[BTRMGR_MAX_STR_LEN],FoundVersion[BTRMGR_MAX_STR_LEN],arr[MAX_FIRMWARE_FILES][BTRMGR_MAX_STR_LEN],val[BTRMGR_MAX_STR_LEN],FileName[BTRMGR_MAX_STR_LEN],uuid[BTRMGR_MAX_STR_LEN],writeArg[BTRMGR_MAX_STR_LEN] = "\0";
+    struct dirent *de;
+    double FoundVer,CurrentVer;
+    gboolean FileFound = FALSE;
+
+    memset(CurrentVersion,'\0',sizeof(CurrentVersion));
+    memset(FoundVersion,'\0',sizeof(FoundVersion));
+    memset(val,'\0',sizeof(val));
+    memset(FileName,'\0',sizeof(FileName));
+    memset(uuid,'\0',sizeof(uuid));
+
+    BTRMGRLOG_INFO("In BTRMGR_CheckFirmwareUpgrade \n");
+    /* Added the connect for testing purpose, will be removed */
+    btrMgr_ConnectToDevice(gDefaultAdapterContext.adapter_number, gBatteryDevHandle, BTRMGR_DEVICE_OP_TYPE_LE, 0, 1);
+    sleep(2);
+
+    strncpy(uuid,BTRMGR_UUID_BATTERY_FIRMWARE_REVISION,BTRMGR_MAX_STR_LEN - 1);
+
+    if (enBTRCoreSuccess != BTRCore_PerformLEOp(ghBTRCoreHdl,gBatteryDevHandle,uuid,BTRMGR_LE_OP_READ_VALUE,writeArg,val)) {
+        btrMgr_ClearBatteryFirmwareUpgradeHoldOffTimer();
+        return G_SOURCE_REMOVE;
+    }
+
+    if (val !=NULL) {
+        char a1,a2,a3,a4;
+        sscanf( val, "%02hhX%02hhX%02hhX%02hhX", &a1, &a2, &a3, &a4);
+        sprintf( CurrentVersion ,"%c%c%c%c",a1,a2,a3,a4);
+        BTRMGRLOG_INFO("Current Firmware Version in battery - %s \n",CurrentVersion);
+        sscanf(CurrentVersion,"%lf",&CurrentVer);
+    }
+   
+    BTRMGRLOG_INFO("Searching for .gbl files in /etc....\n");
+
+    DIR *dr = opendir("/etc");
+
+    if (dr == NULL) {
+        BTRMGRLOG_INFO("Could not open current directory\n");
+        btrMgr_ClearBatteryFirmwareUpgradeHoldOffTimer();
+    }
+
+    while ((de = readdir(dr)) != NULL) {
+        if (strstr(de->d_name,".gbl")) {
+            strcpy(arr[nof],de->d_name);
+            nof++;
+        }
+    }
+    closedir(dr);
+
+    for (i=0 ; i<nof ;i++) {
+         count = 0;
+         BTRMGRLOG_INFO("Files Found - %d - %s\n",i,arr[i]);
+         FileLen = strlen(arr[i]);
+         /* Parsing the version from file name */
+         for (k=FileLen - 6; k > 0 ; k--) {
+              if (arr[i][k] >= 48 && arr[i][k] <= 57) {
+                  count++;
+              }
+         }
+         BTRMGRLOG_INFO("version length  %d \n",count);
+         for (j=FileLen - 6 ; count >=0 ;j--) {
+              FoundVersion[count] = arr[i][j];
+              count--;
+         }
+         sscanf(FoundVersion,"%lf",&FoundVer);
+         BTRMGRLOG_INFO("Found Version %s\n",FoundVersion);
+
+         if (FoundVer > CurrentVer) {
+             BTRMGRLOG_INFO("Found the higher version %s \n",arr[i]);
+             FileFound = TRUE;
+             strcpy(FileName,arr[i]);
+             break;
+         } else {
+             BTRMGRLOG_INFO("higher version not found \n");
+         }
+    }
+
+    if (!FileFound) {
+        BTRMGRLOG_INFO("No higher version of firmware image found, Triggering notification\n");
+        btrMgr_SetBatteryStartNotifyHoldOffTimer();
+        btrMgr_ClearBatteryFirmwareUpgradeHoldOffTimer();
+        return G_SOURCE_REMOVE;
+    }
+
+    /* Setting battery LED to green */
+    BTRMGRLOG_INFO("Setting Battery LED for Firmware Flash using file %s \n",FileName);
+    BTRCore_BatterySetLED (ghBTRCoreHdl,gBatteryDevHandle,BTRMGR_UUID_BATTERY_COMMAND);
+    sleep(2);
+
+    /* Writing OTA control value */
+    BTRMGRLOG_INFO("Writing OTA control\n");
+    BTRCore_BatteryWriteOTAControl (ghBTRCoreHdl,gBatteryDevHandle,BTRMGR_UUID_BATTERY_OTA_CONTROL,OTAControlValue);
+    sleep(2);
+
+    /* Writing OTA control data */
+    BTRMGRLOG_INFO("Writing OTA data\n");
+    BTRCore_BatteryOTADataTransfer (ghBTRCoreHdl,gBatteryDevHandle,BTRMGR_UUID_BATTERY_OTA_DATA,FileName);
+
+    /* Initiating Battery disconnect/connect after the OTA data was written successfully.
+     * currently doing after 5 mins from OTA Transfer start
+     * TODO : Implement a seperate callback on btrCore to intimate that OTA firmware download is completed
+     */
+    btrMgr_CheckFirmwareVersionHoldOffTimer();
+    return G_SOURCE_REMOVE;
+}
+
+static gboolean btrMgr_ConnectBatteryDevices(gpointer user_data)
+{
+    int rc;
+    BTRMGRLOG_INFO("In btrMgr_ConnectBatteryDevices \n");
 
     if (gBatteryConnectRetry <= BTRMGR_CONNECT_RETRY_ATTEMPTS) {
         rc = btrMgr_ConnectToDevice(gDefaultAdapterContext.adapter_number, gBatteryDevHandle, BTRMGR_DEVICE_OP_TYPE_LE, 0, 1);
-        if (BTRMGR_RESULT_SUCCESS == rc) {
+        if (rc == eBTRMgrSuccess) {
             gXbbConnected = TRUE;
             BTRMGRLOG_INFO ("Connected with Battery successfully\n");
-            return FALSE;
+            btrMgr_SetBatteryConnectionStatusHoldOffTimer();
+            btrMgr_ClearConnectBatteryHoldOffTimer();
+            return G_SOURCE_REMOVE;
         } else {
             BTRMGRLOG_INFO ("Connection to Battery failed Retrying\n");
             gBatteryConnectRetry++;
@@ -2488,13 +2877,14 @@ static gboolean BTRMGR_ConnectBatteryDevices(gpointer user_data)
         } else {
             BTRMGRLOG_INFO ("Failed to start device discovery for battery\n");
         }
-        g_timeout_add_seconds(BTRMGR_BATTERY_DISCOVERY_TIME_INTERVAL,BTRMGR_GetDiscoveredBatteryDevices,NULL);
-        return FALSE;
+        btrMgr_SetDiscoverbatteryDevicesHoldOffTimer();
+        btrMgr_ClearConnectBatteryHoldOffTimer();
+        return G_SOURCE_REMOVE;
     }
-    return TRUE;
+    return G_SOURCE_CONTINUE;
 }
 
-static gboolean BTRMGR_GetDiscoveredBatteryDevices(gpointer user_data)
+static gboolean btrMgr_GetDiscoveredBatteryDevices(gpointer user_data)
 {
     BTRMGR_DiscoveredDevicesList_t discoveredDevices;
     int MinSignalLevel,rc,i,WaitIdx = 0;
@@ -2525,6 +2915,17 @@ static gboolean BTRMGR_GetDiscoveredBatteryDevices(gpointer user_data)
     }
 
     if (BatteryDeviceFound == 1) {
+        /* when the battery device was found in the discovered devices list stopping the scan
+         * on trying to pair.
+         */
+        rc = BTRMGR_StopDeviceDiscovery(gDefaultAdapterContext.adapter_number, BTRMGR_DEVICE_OP_TYPE_LE);
+        if (BTRMGR_RESULT_SUCCESS != rc) {
+            BTRMGRLOG_INFO (" Stopped Device Discovery for XBB\n");
+        } else {
+            BTRMGRLOG_INFO ("Failed to stop device discovery for XBB\n");
+        }
+
+        sleep(1);
         rc = BTRMGR_PairDevice(gDefaultAdapterContext.adapter_number,gBatteryDevHandle);
         if (BTRMGR_RESULT_SUCCESS == rc) {
             BTRMGRLOG_INFO ("Paired with XBB successfully\n");
@@ -2559,17 +2960,23 @@ static gboolean BTRMGR_GetDiscoveredBatteryDevices(gpointer user_data)
         }
     }
 
-    if (gXbbConnected == TRUE || gTimeoutSeconds >= BTRMGR_BATTERY_DISCOVERY_TIMEOUT) {
-        rc = BTRMGR_StopDeviceDiscovery(gDefaultAdapterContext.adapter_number, BTRMGR_DEVICE_OP_TYPE_LE);
-        if (BTRMGR_RESULT_SUCCESS != rc) {
-            BTRMGRLOG_INFO (" Stopped Device Discovery for XBB\n");
+    if (gXbbConnected != TRUE && gTimeoutSeconds < BTRMGR_BATTERY_DISCOVERY_TIMEOUT) {
+        /* Restarted the scan on pairing/Connection failure */
+        rc = BTRMGR_StartDeviceDiscovery(gDefaultAdapterContext.adapter_number, BTRMGR_DEVICE_OP_TYPE_LE);
+
+        if (BTRMGR_RESULT_SUCCESS == rc) {
+            BTRMGRLOG_INFO ("Restarted Device Discovery for battery\n");
         } else {
-            BTRMGRLOG_INFO ("Failed to stop device discovery for XBB\n");
+            BTRMGRLOG_INFO ("Failed to restart device discovery for battery\n");
         }
-        return FALSE;
     }
 
-    return TRUE;
+    if (gXbbConnected == TRUE || gTimeoutSeconds >= BTRMGR_BATTERY_DISCOVERY_TIMEOUT) {
+	btrMgr_StartBatteryFirmwareUpgradeHoldOffTimer();
+        btrMgr_ClearDiscoverbatteryDevicesHoldOffTimer();
+    }
+
+    return G_SOURCE_CONTINUE;
 }
 #endif
 
@@ -2786,7 +3193,14 @@ BTRMGR_Init (
 
     BTRMGR_LE_StartAdvertisement(0, &stCoreCustomAdv);
 #endif
-    pMainLoop   = g_main_loop_new (NULL, FALSE);
+
+    if ((gmainContext = g_main_context_new()) == NULL) {
+        BTRMGRLOG_ERROR ("Could not initialize g_main context\n");
+        BTRMGR_DeInit();
+        return BTRMGR_RESULT_GENERIC_FAILURE;
+    }
+
+    pMainLoop    = g_main_loop_new (gmainContext, FALSE);
     gpvMainLoop = (void*)pMainLoop;
 
 
@@ -2850,6 +3264,38 @@ BTRMGR_DeInit (
         }
     }
 
+    if (gConnPwrStChangeTimeOutRef) {
+        BTRMGRLOG_DEBUG ("Cancelling previous Power state Cb : %u\n", gConnPwrStChangeTimeOutRef);
+        g_source_destroy(g_main_context_find_source_by_id(gmainContext, gConnPwrStChangeTimeOutRef));
+        gConnPwrStChangeTimeOutRef = 0;
+    }
+
+    if (gConnPairCompRstTimeOutRef) {
+        BTRMGRLOG_DEBUG ("Cancelling previous Pair Reset handle TimeOut Session : %u\n", gConnPairCompRstTimeOutRef);
+        g_source_destroy(g_main_context_find_source_by_id(gmainContext, gConnPairCompRstTimeOutRef));
+        gConnPairCompRstTimeOutRef = 0;
+    }
+
+    btrMgr_ClearDisconnDevHoldOffTimer();
+
+#ifdef LE_MODE
+    if (gProvisionNotifyTimerHdl != 0)  {
+        BTRMGRLOG_TRACE("Stop Notify for provision\n");
+        g_source_destroy(g_main_context_find_source_by_id(gmainContext, gProvisionNotifyTimerHdl));
+        gProvisionNotifyTimerHdl = 0;
+    }
+
+    if (gdeviceActstChangeTimeOutRef) {
+        BTRMGRLOG_DEBUG ("Cancelling previous LEDeviceActivation : %u\n", gdeviceActstChangeTimeOutRef);
+        g_source_destroy(g_main_context_find_source_by_id(gmainContext, gdeviceActstChangeTimeOutRef));
+        gdeviceActstChangeTimeOutRef = 0;
+    }
+
+    btrMgr_ClearConnectBatteryHoldOffTimer();
+
+    btrMgr_ClearDiscoverbatteryDevicesHoldOffTimer();
+#endif
+
     if (gpvMainLoop) {
         g_main_loop_quit(gpvMainLoop);
     }
@@ -2864,6 +3310,10 @@ BTRMGR_DeInit (
         gpvMainLoop = NULL;
     }
 
+    if (gmainContext) {
+        g_main_context_unref(gmainContext);
+        gmainContext = NULL;
+    }
 
     if (!ghBTRCoreHdl) {
         BTRMGRLOG_ERROR ("BTRCore is not Inited\n");
@@ -3772,24 +4222,32 @@ BTRMGR_PairDevice (
     }
     BTRMGR_GetPairedDevices (aui8AdapterIdx, &gListOfPairedDevices);
     for (j = 0; j <= gListOfPairedDevices.m_numOfDevices; j++) {
-         if ((ahBTRMgrDevHdl == gListOfPairedDevices.m_deviceProperty[j].m_deviceHandle) && ( BTRMGR_EVENT_DEVICE_PAIRING_COMPLETE == lBtMgrOutEvent )) {
+         if ((ahBTRMgrDevHdl == gListOfPairedDevices.m_deviceProperty[j].m_deviceHandle) && (BTRMGR_EVENT_DEVICE_PAIRING_COMPLETE == lBtMgrOutEvent )) {
              BTRMGRLOG_INFO ("Paired Successfully -  %llu - Name - %s\n",ahBTRMgrDevHdl,gListOfPairedDevices.m_deviceProperty[j].m_name);
              ui8isDevicePaired = 1;
 
             if (gConnPairCompRstTimeOutRef) {
                 BTRMGRLOG_DEBUG ("Cancelling previous Pair Reset handle TimeOut Session : %u\n", gConnPairCompRstTimeOutRef);
-                g_source_remove (gConnPairCompRstTimeOutRef);
+                g_source_destroy(g_main_context_find_source_by_id(gmainContext, gConnPairCompRstTimeOutRef));
                 gConnPairCompRstTimeOutRef = 0;
             }
 
             ghBTRMgrDevHdlLastPaired = ahBTRMgrDevHdl;
             gPairCompRstTimeOutCbData = 0; // TODO: Change when this entire file is made re-entrant
-            if ((gConnPairCompRstTimeOutRef =  g_timeout_add_seconds(BTRMGR_DEVPAIR_HANDLE_RESET_TIME, btrMgr_PairCompleteRstTimerCb, (gpointer)&gPairCompRstTimeOutCbData)) != 0) {
+
+            GSource* source = g_timeout_source_new(BTRMGR_DEVPAIR_HANDLE_RESET_TIME * 1000);
+            g_source_set_priority(source, G_PRIORITY_DEFAULT);
+            g_source_set_callback(source, btrMgr_PairCompleteRstTimerCb, (gpointer)&gPairCompRstTimeOutCbData, NULL);
+
+            gConnPairCompRstTimeOutRef = g_source_attach(source, gmainContext);
+            g_source_unref(source);
+
+            if (gConnPairCompRstTimeOutRef != 0) {
                 BTRMGRLOG_INFO ("Triggered Pair timeout handle reset : %u\n", gConnPairCompRstTimeOutRef);
             }
 
-             break;
-         }
+            break;
+        }
     }
    
     if (ui8reActivateAgent) {
@@ -5081,10 +5539,12 @@ BTRMGR_SetEventResponse (
     case BTRMGR_EVENT_DEVICE_FOUND:
         break;
     case BTRMGR_EVENT_DEVICE_OP_INFORMATION:
+#ifndef LE_MODE
         if (apstBTRMgrEvtRsp->m_eventResp) {
             strncpy(gLeReadOpResponse, apstBTRMgrEvtRsp->m_writeData, BTRMGR_MAX_DEV_OP_DATA_LEN - 1);
             gEventRespReceived = 1;
         }
+#endif
         break;
     case BTRMGR_EVENT_MAX:
     default:
@@ -6529,7 +6989,7 @@ BTRMGR_LE_StopAdvertisement (
 #ifdef LE_MODE
         BTRMGR_LE_RemoveServiceInfo(0, BTRMGR_DEVICE_INFORMATION_UUID);
         if (gCellularModemIsOnline == TRUE) {
-           BTRMGR_LE_RemoveServiceInfo(0, BTRMGR_RDK_SERVICE_UUID_SETUP);
+            BTRMGR_LE_RemoveServiceInfo(0, BTRMGR_RDK_SERVICE_UUID_SETUP);
         }
 #endif
 
@@ -6832,8 +7292,13 @@ btrMgr_g_main_loop_Task (
         return NULL;
     }
 
+    g_main_context_push_thread_default (gmainContext);
+
     BTRMGRLOG_INFO ("GMainLoop Running - %p - %p\n", pMainLoop, appvMainLoop);
     g_main_loop_run (pMainLoop);
+    BTRMGRLOG_INFO ("GMainLoop Quitting - %p - %p\n", pMainLoop, appvMainLoop);
+
+    g_main_context_pop_thread_default (gmainContext);
 
     return appvMainLoop;
 }
@@ -6879,7 +7344,8 @@ btrmgr_DisconnectDeviceTimerCb (
         return FALSE;
     }
 
-    gAuthDisconnDevTimeOutRef = 0;
+    gAuthDisconnDevTimeOutRef = 0; // TODO: Is this really required ? Should we call btrMgr_ClearDisconnDevHoldOffTimer to perform g_source_destroy
+                                   // Can we even call a g_source_destroy from the context of the timer Cb associated with the same Id/Ref ?
 
     if (BTRCore_DisconnectDevice (ghBTRCoreHdl, aBTRCoreDevId, lenBTRCoreDeviceType) != enBTRCoreSuccess) {
         BTRMGRLOG_ERROR ("Post Device disconnect Cb timeout Failed!\n");
@@ -7060,7 +7526,20 @@ btrMgr_SDStatusCb (
         !strncmp(apstBtrMgrSdStatus->pcSysDiagRes, BTRMGR_SYS_DIAG_PWRST_ON, strlen(BTRMGR_SYS_DIAG_PWRST_ON))) {
 
         gConnPwrStChTimeOutCbData = 0; // TODO: Change when this entire file is made re-entrant
-        if ((gConnPwrStChangeTimeOutRef =  g_timeout_add_seconds (BTRMGR_DEVCONN_PWRST_CHANGE_TIME, btrMgr_ConnPwrStChangeTimerCb, (gpointer)&gConnPwrStChTimeOutCbData)) != 0)
+
+        if (gConnPwrStChangeTimeOutRef) {
+            BTRMGRLOG_DEBUG ("Cancelling previous Power state Cb : %u\n", gConnPwrStChangeTimeOutRef);
+            g_source_destroy(g_main_context_find_source_by_id(gmainContext, gConnPwrStChangeTimeOutRef));
+            gConnPwrStChangeTimeOutRef = 0;
+        }
+
+        GSource* source = g_timeout_source_new(BTRMGR_DEVCONN_PWRST_CHANGE_TIME * 1000);
+        g_source_set_priority(source, G_PRIORITY_DEFAULT);
+        g_source_set_callback(source, (GSourceFunc)btrMgr_ConnPwrStChangeTimerCb , NULL, NULL);
+
+        gConnPwrStChangeTimeOutRef = g_source_attach(source, gmainContext);
+        g_source_unref(source);
+        if (gConnPwrStChangeTimeOutRef)
             leBtrMgrSdRet = eBTRMgrSuccess;
     }
 
@@ -7229,11 +7708,16 @@ btrMgr_DeviceStatusCb (
                 }
 
                 BTRMGRLOG_INFO ("lstEventMessage.m_pairedDevice.m_deviceType = %d\n", lstEventMessage.m_pairedDevice.m_deviceType);
-                if ((lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_TILE) ||
-                    (lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_XBB)) {
+                if (lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_TILE) {
                     /* update the flags as the LE device is NOT Connected */
                     gIsLeDeviceConnected = 0;
                 }
+#ifdef LE_MODE
+                else if (lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_XBB) {
+                    gIsLeDeviceConnected = 0;
+                    gXbbConnected = FALSE;
+                }
+#endif
                 else if ((lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_HID) ||
                          (lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_HID_GAMEPAD)) {
                     btrMgr_SetDevConnected(lstEventMessage.m_pairedDevice.m_deviceHandle, 0);
@@ -7302,13 +7786,6 @@ btrMgr_DeviceStatusCb (
                     }
                     btrMgr_PostCheckDiscoveryStatus (0, BTRMGR_DEVICE_OP_TYPE_AUDIO_OUTPUT);
                 }
-                else if ((BTRMGR_DEVICE_TYPE_HID == lstEventMessage.m_pairedDevice.m_deviceType) ||
-                         (BTRMGR_DEVICE_TYPE_HID_GAMEPAD == lstEventMessage.m_pairedDevice.m_deviceType)) {
-                    if (gfpcBBTRMgrEventOut) {
-                        gfpcBBTRMgrEventOut(lstEventMessage);    /* Post a callback */
-                    }
-                    btrMgr_SetDevConnected(lstEventMessage.m_pairedDevice.m_deviceHandle, 0);
-                }
             }
             gIsUserInitiated = 0;
             break;
@@ -7371,7 +7848,15 @@ btrMgr_DeviceStatusCb (
                         gfpcBBTRMgrEventOut(lstEventMessage);
                     }
                 } else if (BTRMGR_LE_OP_START_NOTIFY == (BTRMGR_LeOp_t)p_StatusCB->eCoreLeOper) {
-                    BTRMGRLOG_INFO("Triggered start notify for UUID : %s \n",p_StatusCB->uuid);
+                    BTRMGRLOG_INFO("Storing start notify UUID : %s \n",p_StatusCB->uuid);
+
+#ifdef LE_MODE
+                    if (eBTRMgrSuccess != BTRMgr_BatteryStartNotifyChar(gstBTRMgrBatteryInfo.hBTRMgrBatteryHdl,p_StatusCB->uuid)) {
+                        BTRMGRLOG_INFO ("Failed to store BTRMgr Battery Start Notify characteristics \n");
+                    } else {
+                        BTRMGRLOG_INFO ("Stored BTRMgr Battery Start Notify characteristics succesfully\n");
+                    }
+#endif
                 }
             }
             else if (BTRMGR_LE_OP_READ_VALUE == (BTRMGR_LeOp_t)p_StatusCB->eCoreLeOper) {
@@ -7391,8 +7876,12 @@ btrMgr_DeviceStatusCb (
                     } while ((gEventRespReceived == 0) && (--ui32sleepIdx));
 
                 }
-#endif
                 strncpy(p_StatusCB->devOpResponse, gLeReadOpResponse, BTRMGR_MAX_STR_LEN - 1);
+#else
+                BTRMGR_SysDiagInfo(0, lstEventMessage.m_deviceOpInfo.m_uuid, lstEventMessage.m_deviceOpInfo.m_readData, lstEventMessage.m_deviceOpInfo.m_leOpType);
+                BTRMGRLOG_INFO("reading  %s for UUID %s\n", lstEventMessage.m_deviceOpInfo.m_readData, lstEventMessage.m_deviceOpInfo.m_uuid);
+                strncpy(p_StatusCB->devOpResponse, lstEventMessage.m_deviceOpInfo.m_readData, BTRMGR_MAX_DEV_OP_DATA_LEN - 1);
+#endif
             }
             else if(BTRMGR_LE_OP_WRITE_VALUE == (BTRMGR_LeOp_t)p_StatusCB->eCoreLeOper) {
                 btrMgr_MapDevstatusInfoToEventInfo((void*)p_StatusCB, &lstEventMessage, BTRMGR_EVENT_DEVICE_OP_INFORMATION);
@@ -7414,8 +7903,20 @@ btrMgr_DeviceStatusCb (
                 // Is it provision notify?
                 if (!g_strcmp0(BTRMGR_UUID_PROVISION_STATUS, p_StatusCB->uuid))
                 {
+                    if (gProvisionNotifyTimerHdl != 0)  {
+                        g_source_destroy(g_main_context_find_source_by_id(gmainContext, gProvisionNotifyTimerHdl));
+                        BTRMGRLOG_TRACE("Previous Stop Notify for provision uuid : %s.\n", p_StatusCB->uuid);
+                        gProvisionNotifyTimerHdl = 0;
+                    }
+
                     BTRMGRLOG_TRACE("Start Notify for privision status.\n");
-                    gProvisionNotifyTimerHdl = g_timeout_add_seconds(5, btrMgr_ProvisionNotifyUpdateCb, p_StatusCB->uuid);
+                    GSource* source = g_timeout_source_new(5000);
+                    g_source_set_priority(source, G_PRIORITY_DEFAULT);
+                    g_source_set_callback(source, (GSourceFunc)btrMgr_ProvisionNotifyUpdateCb, p_StatusCB->uuid, NULL);
+
+                    gProvisionNotifyTimerHdl = g_source_attach(source, gmainContext);
+                    g_source_unref(source);
+
                     BTRMGRLOG_TRACE("Add provision notify timer ID : %d\n", gProvisionNotifyTimerHdl);
                 }
                 else
@@ -7429,7 +7930,7 @@ btrMgr_DeviceStatusCb (
 #ifdef LE_MODE
                 if (!g_strcmp0(BTRMGR_UUID_PROVISION_STATUS, p_StatusCB->uuid) && gProvisionNotifyTimerHdl != 0)
                 {
-                    g_source_remove(gProvisionNotifyTimerHdl);
+                    g_source_destroy(g_main_context_find_source_by_id(gmainContext, gProvisionNotifyTimerHdl));
                     BTRMGRLOG_TRACE("Stop Notify for provision uuid : %s.\n", p_StatusCB->uuid);
                     gProvisionNotifyTimerHdl = 0;
                 }
@@ -7861,7 +8362,8 @@ btrMgr_ConnectionInAuthenticationCb (
         else {
             BTRMGRLOG_ERROR ("Incoming Connection denied\n");
             if (strstr(apstConnCbInfo->stKnownDevice.pcDeviceName, "AirPods") || (apstConnCbInfo->stKnownDevice.ui32VendorId == 834)) {
-                btrMgr_DisconnectDeviceHoldOffTimer(apstConnCbInfo->stKnownDevice.tDeviceId);
+                btrMgr_ClearDisconnDevHoldOffTimer();
+                btrMgr_SetDisconnDevHoldOffTimer(apstConnCbInfo->stKnownDevice.tDeviceId);
             }
             *api32ConnInAuthResp = 0;
         }
@@ -8412,11 +8914,21 @@ BTRMGR_SetBatteryOpsState (
     return BTRMGR_RESULT_SUCCESS;
 }
 
-BTRMGR_Result_t BTRMGR_BatteryOperations(void)
+static eBTRMgrRet
+btrMgr_BatteryOperations(void)
 {
-    int rc,i = 0;
+    int i = 0,rc;
     gboolean PairedBatteryDevFound = FALSE;
+    eBTRMgrRet lenBtrMgrRet    = eBTRMgrSuccess;
     BTRMGRLOG_INFO(" Initiated Battery Operations\n");
+
+    rc = BTRMgr_BatteryModInit(&gstBTRMgrBatteryInfo.hBTRMgrBatteryHdl);
+
+    if (rc == eBTRMgrSuccess) {
+        BTRMGRLOG_INFO ("Initiaized battery module sucessfully\n");
+    } else {
+        BTRMGRLOG_INFO ("Failed to initialize battery module\n");
+    }
 
     /* Check whether the device is already paired */
     for (; i<gListOfPairedDevices.m_numOfDevices; i++) {
@@ -8425,8 +8937,8 @@ BTRMGR_Result_t BTRMGR_BatteryOperations(void)
             PairedBatteryDevFound = TRUE;
             BTRMGRLOG_INFO("Battery is already paired, Trying to connect Handle - %lld\n",gListOfPairedDevices.m_deviceProperty[i].m_deviceHandle);
             gBatteryDevHandle = gListOfPairedDevices.m_deviceProperty[i].m_deviceHandle;
-
-            g_timeout_add_seconds(BTRMGR_BATTERY_CONNECT_TIME_INTERVAL,BTRMGR_ConnectBatteryDevices,NULL);
+            btrMgr_SetConnectBatteryHoldOffTimer();
+            break;
         }
     }
 
@@ -8436,16 +8948,17 @@ BTRMGR_Result_t BTRMGR_BatteryOperations(void)
             BTRMGRLOG_INFO (" Started Device Discovery for battery\n");
         } else {
             BTRMGRLOG_INFO ("Failed to start device discovery for battery\n");
+            return eBTRMgrFailure;
         }
 
-        g_timeout_add_seconds(BTRMGR_BATTERY_DISCOVERY_TIME_INTERVAL,BTRMGR_GetDiscoveredBatteryDevices,NULL);
+        btrMgr_SetDiscoverbatteryDevicesHoldOffTimer();
     }
 
-    return BTRMGR_RESULT_SUCCESS;
+    return lenBtrMgrRet;
 }
 #endif
 
-static gboolean BTRMGR_CheckDeviceActivationStatus(gpointer user_data)
+static gboolean btrMgr_CheckDeviceActivationStatus(gpointer user_data)
 {
     char unitActStatus[BTRMGR_MAX_STR_LEN] = {"\0"};
     char lte_wan_status[BTRMGR_MAX_STR_LEN] = {"\0"};
@@ -8485,7 +8998,7 @@ static gboolean BTRMGR_CheckDeviceActivationStatus(gpointer user_data)
          * and stopped the advertisement.
          */
         if (gIsBatteryOperationsEnabled == TRUE) {
-            rc = BTRMGR_BatteryOperations();
+            rc = btrMgr_BatteryOperations();
             if (rc == BTRMGR_RESULT_SUCCESS) {
                 BTRMGRLOG_INFO("Initiated Battery Operations \n");
             } else {
@@ -8494,8 +9007,8 @@ static gboolean BTRMGR_CheckDeviceActivationStatus(gpointer user_data)
         }
         else {
             //TODO: Disconnect the Battery and if these two timers are active, disable them
-            // i.e. g_timeout_add_seconds(BTRMGR_BATTERY_CONNECT_TIME_INTERVAL,BTRMGR_ConnectBatteryDevices,NULL);
-            // &    g_timeout_add_seconds(BTRMGR_BATTERY_DISCOVERY_TIME_INTERVAL,BTRMGR_GetDiscoveredBatteryDevices,NULL);
+            // i.e. g_timeout_add_seconds(BTRMGR_BATTERY_CONNECT_TIME_INTERVAL,btrMgr_ConnectBatteryDevices,NULL);
+            // &    g_timeout_add_seconds(BTRMGR_BATTERY_DISCOVERY_TIME_INTERVAL,btrMgr_GetDiscoveredBatteryDevices,NULL);
         }
 
         return false;
@@ -8574,12 +9087,26 @@ BTRMGR_Result_t
 BTRMGR_LEDeviceActivation (
     void
 ) {
-    static guint deviceActstChangeTimeOutRef = 0;
     int rc = BTRMGR_RESULT_GENERIC_FAILURE;
 
     btrMgr_CheckBroadcastAvailability();
-    if((deviceActstChangeTimeOutRef = g_timeout_add_seconds(BTRMGR_UNITACTIVATION_STATUS_CHECK_TIME_INTERVAL, BTRMGR_CheckDeviceActivationStatus, NULL)) !=0 )
+
+    if (gdeviceActstChangeTimeOutRef) {
+        BTRMGRLOG_DEBUG ("Cancelling previous LEDeviceActivation : %u\n", gdeviceActstChangeTimeOutRef);
+        g_source_destroy(g_main_context_find_source_by_id(gmainContext, gdeviceActstChangeTimeOutRef));
+        gdeviceActstChangeTimeOutRef = 0;
+    }
+
+    GSource* source = g_timeout_source_new(BTRMGR_UNITACTIVATION_STATUS_CHECK_TIME_INTERVAL * 1000);
+    g_source_set_priority(source, G_PRIORITY_DEFAULT);
+    g_source_set_callback(source, btrMgr_CheckDeviceActivationStatus , NULL, NULL);
+
+    gdeviceActstChangeTimeOutRef = g_source_attach(source, gmainContext);
+    g_source_unref(source);
+
+    if (gdeviceActstChangeTimeOutRef) {
        rc = BTRMGR_RESULT_SUCCESS;
+    }
 
     return rc;
 }

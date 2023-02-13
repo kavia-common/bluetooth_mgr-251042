@@ -562,7 +562,7 @@ typedef struct _BTRMGR_MediaInfo_t {
 typedef struct _BTRMGR_BatteryInfo_t {
         BTRMGR_DeviceType_t    m_deviceType;
         char                   m_name [BTRMGR_NAME_LEN_MAX];
-        char                   m_uuid [BTRMGR_NAME_LEN_MAX];
+        char                   m_uuid [BTRMGR_UUID_STR_LEN_MAX];
         BTRMgrDeviceHandle     m_deviceHandle;
         union {
             char               m_notifyData[BTRMGR_MAX_DEV_OP_DATA_LEN];
