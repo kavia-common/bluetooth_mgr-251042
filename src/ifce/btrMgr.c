@@ -61,6 +61,7 @@
 #define BTRMGR_CONNECT_RETRY_ATTEMPTS       2
 #define BTRMGR_DEVCONN_CHECK_RETRY_ATTEMPTS 3
 #define BTRMGR_DEVCONN_PWRST_CHANGE_TIME    3
+#define BTRMGR_DEVPAIR_HANDLE_RESET_TIME    10
 
 #define BTRMGR_DISCOVERY_HOLD_OFF_TIME      120
 #define BTRMGR_UNITACTIVATION_STATUS_CHECK_TIME_INTERVAL 20
@@ -113,6 +114,7 @@ static tBTRCoreHandle                   ghBTRCoreHdl                = NULL;
 static tBTRMgrPIHdl                     ghBTRMgrPiHdl               = NULL;
 static tBTRMgrSDHdl                     ghBTRMgrSdHdl               = NULL;
 static BTRMgrDeviceHandle               ghBTRMgrDevHdlLastConnected = 0;
+static BTRMgrDeviceHandle               ghBTRMgrDevHdlLastPaired    = 0;
 static BTRMgrDeviceHandle               ghBTRMgrDevHdlCurStreaming  = 0;
 static BTRMGR_DiscoveryHandle_t         ghBTRMgrDiscoveryHdl;
 static BTRMGR_DiscoveryHandle_t         ghBTRMgrBgDiscoveryHdl;
@@ -133,10 +135,13 @@ static unsigned char                    gAcceptConnection           = 0;
 static unsigned char                    gIsUserInitiated            = 0;
 static unsigned char                    gDiscHoldOffTimeOutCbData   = 0;
 static unsigned char                    gConnPwrStChTimeOutCbData   = 0;
+static unsigned char                    gPairCompRstTimeOutCbData   = 0;
 static unsigned char                    gIsAudioInEnabled           = 0;
 static unsigned char                    gIsHidGamePadEnabled        = 0;
 static volatile guint                   gTimeOutRef                 = 0;
 static volatile guint                   gConnPwrStChangeTimeOutRef  = 0;
+static volatile guint                   gConnPairCompRstTimeOutRef  = 0;
+static volatile guint                   gAuthDisconnDevTimeOutRef   = 0;
 static volatile unsigned int            gIsAdapterDiscovering       = 0;
 
 static BTRMGR_DeviceOperationType_t     gBgDiscoveryType            = BTRMGR_DEVICE_OP_TYPE_UNKNOWN;
@@ -306,6 +311,8 @@ static gpointer btrMgr_g_main_loop_Task (gpointer appvMainLoop);
 /* Incoming Callbacks Prototypes */
 static gboolean btrMgr_DiscoveryHoldOffTimerCb (gpointer gptr);
 static gboolean btrMgr_ConnPwrStChangeTimerCb (gpointer gptr);
+static gboolean btrMgr_PairCompleteRstTimerCb (gpointer gptr);
+static gboolean btrmgr_DisconnectDeviceTimerCb (gpointer gptr);
 
 #ifndef LE_MODE
 static eBTRMgrRet btrMgr_ACDataReadyCb (void* apvAcDataBuf, unsigned int aui32AcDataLen, void* apvUserData);
@@ -728,6 +735,15 @@ btrMgr_SetDiscoveryHoldOffTimer (
     gDiscHoldOffTimeOutCbData = aui8AdapterIdx;
     gTimeOutRef =  g_timeout_add_seconds (BTRMGR_DISCOVERY_HOLD_OFF_TIME, btrMgr_DiscoveryHoldOffTimerCb, (gpointer)&gDiscHoldOffTimeOutCbData);
     BTRMGRLOG_ERROR ("DiscoveryHoldOffTimeOut set to  +%u  seconds || TimeOutReference : %u\n", BTRMGR_DISCOVERY_HOLD_OFF_TIME, gTimeOutRef);
+}
+
+static void
+btrMgr_DisconnectDeviceHoldOffTimer (
+    tBTRCoreDevId    aBTRCoreDevId
+) {
+    tBTRCoreDevId lBTRCoreDevId = aBTRCoreDevId;
+    gAuthDisconnDevTimeOutRef =  g_timeout_add_seconds (1, btrmgr_DisconnectDeviceTimerCb, (gpointer)&lBTRCoreDevId);
+    BTRMGRLOG_ERROR ("DiscoveryHoldOffTimeOut set to  1 second || TimeOutReference : %u\n", gAuthDisconnDevTimeOutRef);
 }
 
 #if 0
@@ -3653,6 +3669,7 @@ BTRMGR_PairDevice (
     unsigned char           ui8reActivateAgent  = 0;
     enBTRCoreDeviceType     lenBTRCoreDevTy     = enBTRCoreSpeakers;
     enBTRCoreDeviceClass    lenBTRCoreDevCl     = enBTRCore_DC_Unknown;
+    int                     j;
 
     if (!ghBTRCoreHdl) {
         BTRMGRLOG_ERROR ("BTRCore is not Inited\n");
@@ -3749,10 +3766,22 @@ BTRMGR_PairDevice (
        sleep(3);
     }
     BTRMGR_GetPairedDevices (aui8AdapterIdx, &gListOfPairedDevices);
-    int j ;
     for (j = 0; j <= gListOfPairedDevices.m_numOfDevices; j++) {
          if ((ahBTRMgrDevHdl == gListOfPairedDevices.m_deviceProperty[j].m_deviceHandle) && ( BTRMGR_EVENT_DEVICE_PAIRING_COMPLETE == lBtMgrOutEvent )) {
              BTRMGRLOG_INFO ("Paired Successfully -  %llu - Name - %s\n",ahBTRMgrDevHdl,gListOfPairedDevices.m_deviceProperty[j].m_name);
+
+            if (gConnPairCompRstTimeOutRef) {
+                BTRMGRLOG_DEBUG ("Cancelling previous Pair Reset handle TimeOut Session : %u\n", gConnPairCompRstTimeOutRef);
+                g_source_remove (gConnPairCompRstTimeOutRef);
+                gConnPairCompRstTimeOutRef = 0;
+            }
+
+            ghBTRMgrDevHdlLastPaired = ahBTRMgrDevHdl;
+            gPairCompRstTimeOutCbData = 0; // TODO: Change when this entire file is made re-entrant
+            if ((gConnPairCompRstTimeOutRef =  g_timeout_add_seconds(BTRMGR_DEVPAIR_HANDLE_RESET_TIME, btrMgr_PairCompleteRstTimerCb, (gpointer)&gPairCompRstTimeOutCbData)) != 0) {
+                BTRMGRLOG_INFO ("Triggered Pair timeout handle reset : %u\n", gConnPairCompRstTimeOutRef);
+            }
+
              break;
          }
     }
@@ -6728,6 +6757,30 @@ btrMgr_DiscoveryHoldOffTimerCb (
     return FALSE;
 }
 
+static gboolean
+btrmgr_DisconnectDeviceTimerCb (
+    gpointer    gptr
+) {
+    enBTRCoreDeviceType lenBTRCoreDeviceType= enBTRCoreUnknown;
+    tBTRCoreDevId aBTRCoreDevId;
+
+    BTRMGRLOG_DEBUG ("CB context Invoked for btrmgr_DisconnectDeviceTimerCb || TimeOutReference - %u\n", gAuthDisconnDevTimeOutRef);
+
+    if (gptr) {
+        aBTRCoreDevId = *(tBTRCoreDevId*)gptr;
+    } else {
+        BTRMGRLOG_WARN ("CB context received NULL arg!\n");
+        return FALSE;
+    }
+
+    gAuthDisconnDevTimeOutRef = 0;
+
+    if (BTRCore_DisconnectDevice (ghBTRCoreHdl, aBTRCoreDevId, lenBTRCoreDeviceType) != enBTRCoreSuccess) {
+        BTRMGRLOG_ERROR ("Post Device disconnect Cb timeout Failed!\n");
+    }
+
+    return FALSE;
+}
 
 static gboolean
 btrMgr_ConnPwrStChangeTimerCb (
@@ -6750,6 +6803,27 @@ btrMgr_ConnPwrStChangeTimerCb (
         BTRMGRLOG_ERROR ("ConnPwrStChange - BTRMGR_StartAudioStreamingOut_StartUp Failed!\n");
     }
 #endif
+    return FALSE;
+}
+
+static gboolean
+btrMgr_PairCompleteRstTimerCb (
+    gpointer gptr
+) {
+    unsigned char lui8AdapterIdx = 0;
+
+    BTRMGRLOG_DEBUG ("CB context Invoked for btrMgr_PairCompleteRstTimerCb || TimeOutReference - %u\n", gConnPairCompRstTimeOutRef);
+
+    if (gptr) {
+        lui8AdapterIdx = *(unsigned char*)gptr;
+        (void)lui8AdapterIdx;
+    } else {
+        BTRMGRLOG_WARN ("CB context received NULL arg!\n");
+    }
+
+    ghBTRMgrDevHdlLastPaired    = 0;
+    gConnPairCompRstTimeOutRef  = 0;
+
     return FALSE;
 }
 
@@ -7619,7 +7693,9 @@ btrMgr_ConnectionInAuthenticationCb (
              (apstConnCbInfo->stKnownDevice.enDeviceType == enBTRCore_DC_Headphones)) {
 
         BTRMGRLOG_WARN ("Incoming Connection from BT Speaker/Headset\n");
-        if (btrMgr_GetDevPaired(apstConnCbInfo->stKnownDevice.tDeviceId) && (apstConnCbInfo->stKnownDevice.tDeviceId == ghBTRMgrDevHdlLastConnected)) {
+        if (btrMgr_GetDevPaired(apstConnCbInfo->stKnownDevice.tDeviceId) &&
+            ((apstConnCbInfo->stKnownDevice.tDeviceId == ghBTRMgrDevHdlLastConnected) ||
+             (apstConnCbInfo->stKnownDevice.tDeviceId == ghBTRMgrDevHdlLastPaired))) {
 
             BTRMGRLOG_DEBUG ("Paired - Last Connected device...\n");
 #ifndef LE_MODE
@@ -7654,6 +7730,9 @@ btrMgr_ConnectionInAuthenticationCb (
         }
         else {
             BTRMGRLOG_ERROR ("Incoming Connection denied\n");
+            if (strstr(apstConnCbInfo->stKnownDevice.pcDeviceName, "AirPods") || (apstConnCbInfo->stKnownDevice.ui32VendorId == 834)) {
+                btrMgr_DisconnectDeviceHoldOffTimer(apstConnCbInfo->stKnownDevice.tDeviceId);
+            }
             *api32ConnInAuthResp = 0;
         }
     }
