@@ -7188,6 +7188,7 @@ btrMgr_DeviceStatusCb (
                     gfpcBBTRMgrEventOut(lstEventMessage);
                 }
 
+#ifndef LE_MODE
                 /* Max 10 sec timeout - Polled at 100ms second interval */
                 {
                     unsigned int ui32sleepIdx = 100;
@@ -7197,7 +7198,7 @@ btrMgr_DeviceStatusCb (
                     } while ((gEventRespReceived == 0) && (--ui32sleepIdx));
 
                 }
-
+#endif
                 strncpy(p_StatusCB->devOpResponse, gLeReadOpResponse, BTRMGR_MAX_STR_LEN - 1);
             }
             else if(BTRMGR_LE_OP_WRITE_VALUE == (BTRMGR_LeOp_t)p_StatusCB->eCoreLeOper) {
@@ -7205,7 +7206,7 @@ btrMgr_DeviceStatusCb (
                 MEMSET_S(lstEventMessage.m_deviceOpInfo.m_writeData, BTRMGR_MAX_DEV_OP_DATA_LEN, '\0', BTRMGR_MAX_DEV_OP_DATA_LEN);
                 strncpy(lstEventMessage.m_deviceOpInfo.m_writeData, p_StatusCB->devOpResponse,
                             strlen(p_StatusCB->devOpResponse) < BTRMGR_MAX_DEV_OP_DATA_LEN ? strlen(p_StatusCB->devOpResponse) : BTRMGR_MAX_DEV_OP_DATA_LEN - 1);
-                
+
                 /* Post a callback */
                 if (gfpcBBTRMgrEventOut) {
                     gfpcBBTRMgrEventOut(lstEventMessage);
@@ -7978,6 +7979,8 @@ BTRMGR_SetLTEServiceState (
 
     if(aui8State == 255) {
         gCellularModemTstOverride = FALSE;
+        // It will check the online info anyway, so set to false as default after test reset.
+        gCellularModemIsOnline = FALSE;
     } else {
         gCellularModemTstOverride = TRUE;
         gCellularModemIsOnline = ((aui8State == 0) ? FALSE : TRUE);
