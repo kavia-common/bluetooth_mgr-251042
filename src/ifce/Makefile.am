@@ -21,7 +21,7 @@ if !USE_RPC_IARM
 if !USE_RPC_RBUS
 
 if LE_ONLY
-AM_CPPFLAGS = -Wall -Werror -I${top_srcdir}/include -I${top_srcdir}/include/common -I${top_srcdir}/include/persistIf -I${top_srcdir}/include/logger -I${top_srcdir}/include/sysDiag -I${top_srcdir}/include/columbo -I${top_srcdir}/include/leOnboarding -I${top_srcdir}/include/safec -I=${includedir} ${GLIB_CFLAGS} ${RPC_FLAGS} ${SAFEC_CFLAGS} -I$(PKG_CONFIG_SYSROOT_DIR)${includedir}/wdmp-c -I$(PKG_CONFIG_SYSROOT_DIR)${includedir}
+AM_CPPFLAGS = -Wall -Werror -I${top_srcdir}/include -I${top_srcdir}/include/common -I${top_srcdir}/include/persistIf -I${top_srcdir}/include/logger -I${top_srcdir}/include/sysDiag -I${top_srcdir}/include/columbo -I${top_srcdir}/include/leOnboarding -I${top_srcdir}/include/safec -I${top_srcdir}/soc/include -I=${includedir} ${GLIB_CFLAGS} ${RPC_FLAGS} ${SAFEC_CFLAGS} -I$(PKG_CONFIG_SYSROOT_DIR)${includedir}/wdmp-c -I$(PKG_CONFIG_SYSROOT_DIR)${includedir}
 
 libBTMgr_la_LIBADD = $(top_builddir)/src/persistIf/libbtrMgrPersistInterface.la $(top_builddir)/src/sysDiag/libbtrMgrSysDiag.la  $(top_builddir)/src/columbo/libbtrMgrColumbo.la $(top_builddir)/src/leOnboarding/libbtrMgrLeOnboarding.la
 else

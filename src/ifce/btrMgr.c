@@ -52,6 +52,9 @@
 #include "btrMgr_Columbo.h"
 #include "btrMgr_LEOnboarding.h"
 
+#ifdef LE_MODE
+#include "btrMgr_platform_spec.h"
+#endif
 
 /* Private Macro definitions */
 #define BTRMGR_SIGNAL_POOR       (-90)
@@ -168,6 +171,10 @@ static BOOLEAN                          gXbbConnected               = FALSE;
 static unsigned int                     gTimeoutSeconds             = 0;
 static unsigned int                     gBatteryConnectRetry        = 0;
 static BTRMgrDeviceHandle               gBatteryDevHandle           = 0;
+
+// Notify variables
+static volatile guint                   gProvisionNotifyTimerHdl     = 0;
+static char                             gPrePropertyValue[BTRMGR_MAX_STR_LEN]   = {'\0'};
 #endif
 
 BTRMGR_LeCustomAdvertisement_t stCoreCustomAdv =
@@ -337,15 +344,14 @@ static eBTRMgrRet btrMgr_SetLastMuteState(unsigned char aui8AdapterIdx, gboolean
 static eBTRMgrRet btrMgr_GetLastMuteState(unsigned char aui8AdapterIdx, gboolean *pMute);
 #endif
 
+#ifdef LE_MODE
 // timer function for start notify, the usrData could be UUID
 static gboolean btrMgr_ProvisionNotifyUpdateCb(gpointer usrData);
-#ifdef LE_MODE
+
+static gboolean BTRMGR_CheckDeviceActivationStatus(gpointer user_data);
 static gboolean BTRMGR_GetDiscoveredBatteryDevices(gpointer user_data);
 static gboolean BTRMGR_ConnectBatteryDevices(gpointer user_data);
 #endif
-// Notify variables
-static guint       gProvisionNotifyTimerHdl                = 0;
-static char        gPrePropertyValue[BTRMGR_MAX_STR_LEN]   = {'\0'};
 
 static void btrMgr_RemoveChars(char *src, char ch)
 {
@@ -2442,6 +2448,7 @@ btrMgr_MapUUIDtoDiagElement(
     else if (!strcmp(aUUID, BTRMGR_DEVICE_MAC)) { lDiagChar = BTRMGR_SYS_DIAG_DEVICEMAC; }
     else if (!strcmp(aUUID, BTRMGR_COLUMBO_START)) { lDiagChar = BTRMGR_SYSDIAG_COLUMBO_START; }
     else if (!strcmp(aUUID, BTRMGR_COLUMBO_STOP)) { lDiagChar = BTRMGR_SYSDIAG_COLUMBO_STOP; }
+#ifdef LE_MODE   
     else if (!strcmp(aUUID, BTRMGR_UUID_QR_CODE)) { lDiagChar = BTRMGR_SYS_DIAG_QR_CODE; }
     else if (!strcmp(aUUID, BTRMGR_UUID_PROVISION_STATUS)) { lDiagChar = BTRMGR_SYS_DIAG_PROVISION_STATUS; }
     else if (!strcmp(aUUID, BTRMGR_UUID_SIM_ICCID)) { lDiagChar = BTRMGR_SYS_DIAG_SIM_ICCID; }
@@ -2449,6 +2456,7 @@ btrMgr_MapUUIDtoDiagElement(
     else if (!strcmp(aUUID, BTRMGR_UUID_CELLULAR_SIGNAL_STRENGTH)) { lDiagChar = BTRMGR_SYS_DIAG_CELLULAR_SIGNAL_STRENGTH; }
     else if (!strcmp(aUUID, BTRMGR_UUID_MESH_BACKHAUL_TYPE)) { lDiagChar = BTRMGR_SYS_DIAG_MESH_BACKHAUL_TYPE; }
     else if (!strcmp(aUUID, BTRMGR_UUID_WIFI_BACKHAUL_STATS)) { lDiagChar = BTRMGR_SYS_DIAG_WIFI_BACKHAUL_STATS; }
+#endif    
     else { lDiagChar = BTRMGR_SYS_DIAG_UNKNOWN; }
 
     return lDiagChar;
@@ -7291,6 +7299,7 @@ btrMgr_DeviceStatusCb (
 
                 BTRMGRLOG_TRACE("Start Notify uuid : %s\n", p_StatusCB->uuid);
 
+#ifdef LE_MODE
                 // Is it provision notify?
                 if (!g_strcmp0(BTRMGR_UUID_PROVISION_STATUS, p_StatusCB->uuid))
                 {
@@ -7302,15 +7311,18 @@ btrMgr_DeviceStatusCb (
                 {
                     BTRMGRLOG_TRACE("No corresponding action for the notify!\n");
                 }
+#endif
             }
             else if (BTRMGR_LE_OP_STOP_NOTIFY == (BTRMGR_LeOp_t)p_StatusCB->eCoreLeOper)
             {
+#ifdef LE_MODE
                 if (!g_strcmp0(BTRMGR_UUID_PROVISION_STATUS, p_StatusCB->uuid) && gProvisionNotifyTimerHdl != 0)
                 {
                     g_source_remove(gProvisionNotifyTimerHdl);
                     BTRMGRLOG_TRACE("Stop Notify for provision uuid : %s.\n", p_StatusCB->uuid);
                     gProvisionNotifyTimerHdl = 0;
                 }
+#endif
             }
             else {
             }
@@ -7323,6 +7335,7 @@ btrMgr_DeviceStatusCb (
     return lenBtrCoreRet;
 }
 
+#ifdef LE_MODE
 static gboolean 
 btrMgr_ProvisionNotifyUpdateCb(gpointer usrData)
 {
@@ -7346,6 +7359,7 @@ btrMgr_ProvisionNotifyUpdateCb(gpointer usrData)
 
     return G_SOURCE_CONTINUE;
 }
+#endif
 
 static enBTRCoreRet
 btrMgr_DeviceDiscoveryCb (
@@ -8184,10 +8198,11 @@ BTRMGR_StartLEDeviceActivation (
             BTRMGR_LE_SetGattInfo(0, BTRMGR_DEVICE_INFORMATION_UUID, BTRMGR_MANUFACTURER_NAME_UUID, 0x1, lPropertyValue, BTRMGR_LE_PROP_CHAR);
         }
 
-        if (gCellularModemIsOnline == TRUE)
+#ifdef LE_MODE
+    if (gCellularModemIsOnline == TRUE)
         {
            BTRMGR_LE_SetServiceInfo(0, BTRMGR_RDK_SERVICE_UUID_SETUP, 1);
-
+           
            /* Modem IMEI */
            if (BTRMGR_SysDiagInfo(0, BTRMGR_UUID_MODEM_IMEI, lPropertyValue, BTRMGR_LE_OP_READ_VALUE) == BTRMGR_RESULT_SUCCESS) {
                strncpy(ImeiNumber, lPropertyValue, BTRMGR_STR_LEN - 1);
@@ -8235,6 +8250,7 @@ BTRMGR_StartLEDeviceActivation (
             BTRMGRLOG_WARN("Remove Gatt Service : %s \n", BTRMGR_RDK_SERVICE_UUID_SETUP);
             BTRMGR_LE_RemoveServiceInfo(0, BTRMGR_RDK_SERVICE_UUID_SETUP);
         }
+#endif /*LE_MODE*/
 
         printf("Starting the ad\n");
         if ((rc = BTRMGR_LE_StartAdvertisement(0, &stCustomAdv)) == BTRMGR_RESULT_SUCCESS) {
@@ -8321,8 +8337,9 @@ static gboolean BTRMGR_CheckDeviceActivationStatus(gpointer user_data)
     }
 
     BTRMGRLOG_INFO("Checking unit activation Status\n");
-
+#ifdef LE_MODE
     BTRMGR_SysDiagInfo(0, BTRMGR_UUID_PROVISION_STATUS, unitActStatus, BTRMGR_LE_OP_READ_VALUE);
+#endif    
     if ((unitActStatus[0] != '\0') && (atoi(unitActStatus) == 1)) {
 
         BTRMGRLOG_INFO("Device is Activated - gIsDeviceAdvertising - %d \n",gIsDeviceAdvertising);
@@ -8424,7 +8441,7 @@ static gboolean BTRMGR_CheckDeviceActivationStatus(gpointer user_data)
     return G_SOURCE_CONTINUE;
 }
 
-
+#ifdef LE_MODE
 BTRMGR_Result_t
 BTRMGR_LEDeviceActivation (
     void
@@ -8438,5 +8455,6 @@ BTRMGR_LEDeviceActivation (
 
     return rc;
 }
+#endif /*LE_MODE*/
 #endif
 /* End of File */

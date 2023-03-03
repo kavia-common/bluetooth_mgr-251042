@@ -7,6 +7,7 @@
 #include "btmgr.h"
 #include "btrMgr_logger.h"
 #include "btmgr_rbus_interface.h"
+#include "btrMgr_platform_spec.h"
 
 #define TotalParams  18
 

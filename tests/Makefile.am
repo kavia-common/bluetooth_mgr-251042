@@ -24,6 +24,10 @@ INCLUDE_FILES =
 if USE_RPC_RBUS
 AM_CPPFLAGS = -Wall -Werror -I${top_srcdir}/src/main -I${top_srcdir}/include -I${top_srcdir}/include/safec ${RPC_FLAGS} $(SAFEC_CFLAGS) -I${PKG_CONFIG_SYSROOT_DIR}$(includedir)/rbus -I$(PKG_CONFIG_SYSROOT_DIR)${includedir}/wdmp-c -I$(PKG_CONFIG_SYSROOT_DIR)${includedir}
 
+if LE_ONLY
+AM_CPPFLAGS += -I$(top_srcdir)/soc/include
+endif
+
 if WITH_PI_BUILD
 AM_CPPFLAGS += $(PI_BUILD_FLAG)
 endif
@@ -50,6 +54,11 @@ endif
 if !USE_RPC_IARM
 if !USE_RPC_RBUS
 AM_CPPFLAGS = -Wall -Werror -I${top_srcdir}/include -I${top_srcdir}/include/safec ${RPC_FLAGS} $(SAFEC_CFLAGS) -I$(PKG_CONFIG_SYSROOT_DIR)${includedir}/wdmp-c -I$(PKG_CONFIG_SYSROOT_DIR)${includedir}
+
+if LE_ONLY
+AM_CPPFLAGS += -I$(top_srcdir)/soc/include
+endif
+
 btrMgrTest_SOURCES = btrMgr_test.c
 
 if WITH_PI_BUILD

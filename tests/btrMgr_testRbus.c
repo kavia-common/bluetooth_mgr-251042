@@ -3,6 +3,7 @@
 #include <string.h>
 #include <unistd.h>
 #include "btmgr.h"
+#include "btrMgr_platform_spec.h"
 
 int                cliDisabled   = 0;
 BTRMgrDeviceHandle gDeviceHandle = 0;
@@ -214,7 +215,8 @@ BTRMGR_Result_t eventCallback (BTRMGR_EventMessage_t event)
          printf ("\t DevType      = %d\n", event.m_batteryInfo.m_deviceType);
          printf ("\t UUID         = %s\n", event.m_batteryInfo.m_uuid);
          printf ("\t DeviceHandle = %lld\n", event.m_batteryInfo.m_deviceHandle);
-         if (!strcmp(event.m_batteryInfo.m_uuid,BTRMGR_UUID_BATTERY_LEVEL)) {
+	 
+	 if (!strcmp(event.m_batteryInfo.m_uuid,BTRMGR_UUID_BATTERY_LEVEL)) {
 	     printf ("\t Notification Value : Battery Level - %s\n", event.m_batteryInfo.m_notifyData);
 	 } else if (!strcmp(event.m_batteryInfo.m_uuid,BTRMGR_UUID_BATTERY_ERROR_VALUES)) {
              printf ("\t Notification Value : Battery Error Values - %s\n", event.m_batteryInfo.m_notifyData);
@@ -606,7 +608,7 @@ int main(int argc, char *argv[])
 
                    printf("<<<<invoking BTRMGR_LE_SetServiceInfo from testapp\n");
                    BTRMGR_LE_SetServiceInfo(0, BTRMGR_DEVICE_INFORMATION_UUID, 1);
-                   BTRMGR_LE_SetServiceInfo(0, BTRMGR_RDK_SERVICE_UUID_SETUP, 1);
+		   BTRMGR_LE_SetServiceInfo(0, BTRMGR_RDK_SERVICE_UUID_SETUP, 1);
 
                    printf("Adding char for the default local services \n");
                    /* Get system ID - device MAC */
@@ -636,13 +638,13 @@ int main(int argc, char *argv[])
                    /* Get manufacturer name */
                    BTRMGR_SysDiagInfo(0, BTRMGR_MANUFACTURER_NAME_UUID, lPropertyValue, BTRMGR_LE_OP_READ_VALUE);
                    BTRMGR_LE_SetGattInfo(0, BTRMGR_DEVICE_INFORMATION_UUID, BTRMGR_MANUFACTURER_NAME_UUID, 0x1, lPropertyValue, BTRMGR_LE_PROP_CHAR);
-
-                   /* Modem IMEI */
+                   
+		   /* Modem IMEI */
                    BTRMGR_SysDiagInfo(0, BTRMGR_UUID_MODEM_IMEI, lPropertyValue, BTRMGR_LE_OP_READ_VALUE);
                    strncpy(ImeiNumber, lPropertyValue, BTRMGR_STR_LEN - 1);
                    BTRMGR_LE_SetGattInfo(0, BTRMGR_RDK_SERVICE_UUID_SETUP, BTRMGR_UUID_MODEM_IMEI, 0x1, lPropertyValue, BTRMGR_LE_PROP_CHAR);
 
-                   /* QR CODE */
+		   /* QR CODE */
                    // BTRMGR_SysDiagInfo(0, BTRMGR_UUID_QR_CODE, lPropertyValue, BTRMGR_LE_OP_READ_VALUE);
                    snprintf(lPropertyValue, BTRMGR_MAX_STR_LEN - 1, "MN:%s.SN:%s.DM:%s.IM:%s", modelNumber, serialNumber, deviceMac, ImeiNumber);
                    printf("<<< Qr_code = %s >>>\n", lPropertyValue);
@@ -668,7 +670,7 @@ int main(int argc, char *argv[])
                    BTRMGR_SysDiagInfo(0, BTRMGR_UUID_WIFI_BACKHAUL_STATS, lPropertyValue, BTRMGR_LE_OP_READ_VALUE);
                    BTRMGR_LE_SetGattInfo(0, BTRMGR_RDK_SERVICE_UUID_SETUP, BTRMGR_UUID_WIFI_BACKHAUL_STATS, 0x1, lPropertyValue, BTRMGR_LE_PROP_CHAR);
 
-                   printf("Starting the ad\n");
+		   printf("Starting the ad\n");
                    BTRMGR_LE_StartAdvertisement(0, NULL);
                 }
                 break;

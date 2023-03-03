@@ -27,6 +27,9 @@ endif
 
 if USE_RPC_RBUS
 AM_CPPFLAGS = -Wall -Werror -I${top_srcdir}/include -I${top_srcdir}/include/logger -I${top_srcdir}/include/rpc -I${PKG_CONFIG_SYSROOT_DIR}$(includedir)/rbus -I${top_srcdir}/include/safec $(SAFEC_CFLAGS)
+if LE_ONLY
+AM_CPPFLAGS += -I$(top_srcdir)/soc/include
+endif
 AM_LDFLAGS = -ldbus-1  -lrbus -lrdkloggers  $(SAFEC_LFLAGS)
 
 libBTMgr_la_SOURCES = btmgr_rbus_external_interface.c

@@ -6,6 +6,7 @@
 #include "btmgr.h"
 #include "btrMgr_logger.h"
 #include "btmgr_rbus_interface.h"
+#include "btrMgr_platform_spec.h"
 
 static rbusHandle_t  handle;
 static unsigned char isBTRMGR_Inited = 0;
@@ -1171,7 +1172,7 @@ btrMgrdeviceCallback (
     if(strcmp(BTRMGR_RBUS_EVENT_RECEIVED_EXTERNAL_PAIR_REQUEST, event->name) == 0)
     {
         BTRMGRLOG_INFO("recived event name = %s\n", event->name);
-        rbusValue_t exDevicePIN	=NULL, requestConfirm = NULL, exDeviceAdd =NULL, exdeviceHandle = NULL, exDeviceName = NULL;
+        rbusValue_t exDevicePIN =NULL, requestConfirm = NULL, exDeviceAdd =NULL, exdeviceHandle = NULL, exDeviceName = NULL;
 
         exdeviceHandle = rbusObject_GetValue(event->data,"ExDeviceHandle");
         exDeviceName = rbusObject_GetValue(event->data,"ExDeviceName");
@@ -1189,9 +1190,9 @@ btrMgrdeviceCallback (
         newEvent.m_externalDevice.m_requestConfirmation = (unsigned char) rbusValue_GetByte(requestConfirm);
 
         BTRMGRLOG_INFO("setting newEvent values sucess for %s \n",event->name);
-     }
-     else if(strcmp(BTRMGR_RBUS_EVENT_RECEIVED_EXTERNAL_CONNECT_REQUEST, event->name) == 0)
-     {
+    }
+    else if(strcmp(BTRMGR_RBUS_EVENT_RECEIVED_EXTERNAL_CONNECT_REQUEST, event->name) == 0)
+    {
         BTRMGRLOG_INFO("recived event name = %s\n", event->name);
 
         rbusValue_t exDeviceName =NULL, exDeviceAdd =NULL, exdeviceHandle = NULL;
@@ -1208,11 +1209,11 @@ btrMgrdeviceCallback (
         newEvent.m_externalDevice.m_deviceAddress[17] = '\0';
 
         BTRMGRLOG_INFO("setting newEvent values sucess for %s \n",event->name);
-     }
-     else if((strcmp(BTRMGR_RBUS_EVENT_DEVICE_PAIRING_COMPLETE, event->name) == 0) ||
-             (strcmp(BTRMGR_RBUS_EVENT_DEVICE_PAIRING_FAILED, event->name) == 0) ||
-             (strcmp(BTRMGR_RBUS_EVENT_DEVICE_DISCOVERY_UPDATE, event->name) == 0) )
-      {
+    }
+    else if((strcmp(BTRMGR_RBUS_EVENT_DEVICE_PAIRING_COMPLETE, event->name) == 0) ||
+            (strcmp(BTRMGR_RBUS_EVENT_DEVICE_PAIRING_FAILED, event->name) == 0)   ||
+            (strcmp(BTRMGR_RBUS_EVENT_DEVICE_DISCOVERY_UPDATE, event->name) == 0) )
+    {
         BTRMGRLOG_INFO("recived event name = %s\n", event->name);
 
         rbusValue_t discDeviceName =NULL, discDeviceAdd =NULL, discdeviceHandle = NULL, discDeviceType;
@@ -1231,16 +1232,16 @@ btrMgrdeviceCallback (
         newEvent.m_discoveredDevice.m_deviceType = rbusValue_GetByte(discDeviceType);
 
         BTRMGRLOG_INFO("setting newEvent values sucess for %s \n",event->name);
-     }
-     else if((strcmp(BTRMGR_RBUS_EVENT_DEVICE_UNPAIRING_COMPLETE, event->name) == 0) ||
-             (strcmp(BTRMGR_RBUS_EVENT_DEVICE_UNPAIRING_FAILED, event->name) == 0) ||
-             (strcmp(BTRMGR_RBUS_EVENT_DEVICE_CONNECTION_COMPLETE, event->name) == 0) ||
-             (strcmp(BTRMGR_RBUS_EVENT_DEVICE_CONNECTION_FAILED, event->name) == 0) ||
-             (strcmp(BTRMGR_RBUS_EVENT_DEVICE_DISCONNECT_COMPLETE, event->name) == 0) ||
-             (strcmp(BTRMGR_RBUS_EVENT_DEVICE_DISCONNECT_FAILED, event->name) == 0) ||
-             (strcmp(BTRMGR_RBUS_EVENT_DEVICE_FOUND, event->name) == 0) ||
-             (strcmp(BTRMGR_RBUS_EVENT_DEVICE_OUT_OF_RANGE, event->name) == 0))
-     {
+    }
+    else if((strcmp(BTRMGR_RBUS_EVENT_DEVICE_UNPAIRING_COMPLETE, event->name) == 0) ||
+            (strcmp(BTRMGR_RBUS_EVENT_DEVICE_UNPAIRING_FAILED, event->name) == 0)   ||
+            (strcmp(BTRMGR_RBUS_EVENT_DEVICE_CONNECTION_COMPLETE, event->name) == 0)||
+            (strcmp(BTRMGR_RBUS_EVENT_DEVICE_CONNECTION_FAILED, event->name) == 0)  ||
+            (strcmp(BTRMGR_RBUS_EVENT_DEVICE_DISCONNECT_COMPLETE, event->name) == 0)||
+            (strcmp(BTRMGR_RBUS_EVENT_DEVICE_DISCONNECT_FAILED, event->name) == 0)  ||
+            (strcmp(BTRMGR_RBUS_EVENT_DEVICE_FOUND, event->name) == 0)              ||
+            (strcmp(BTRMGR_RBUS_EVENT_DEVICE_OUT_OF_RANGE, event->name) == 0))
+    {
         BTRMGRLOG_INFO("recived event name = %s\n", event->name);
  
         rbusValue_t pairedDeviceName =NULL, pairedDeviceAdd =NULL, paireddeviceHandle = NULL, pairedDeviceType = NULL, lastConnectedDevice = NULL;
@@ -1261,10 +1262,10 @@ btrMgrdeviceCallback (
         newEvent.m_pairedDevice.m_isLastConnectedDevice = rbusValue_GetByte(lastConnectedDevice);
 
         BTRMGRLOG_INFO("setting newEvent values sucess for %s \n",event->name);
-     }
-     else if( (strcmp(BTRMGR_RBUS_EVENT_DEVICE_OP_READY, event->name) == 0) ||
-              (strcmp(BTRMGR_RBUS_EVENT_DEVICE_OP_INFORMATION, event->name) == 0) )
-     {
+    }
+    else if( (strcmp(BTRMGR_RBUS_EVENT_DEVICE_OP_READY, event->name) == 0) ||
+             (strcmp(BTRMGR_RBUS_EVENT_DEVICE_OP_INFORMATION, event->name) == 0) )
+    {
         BTRMGRLOG_INFO("recived event name = %s\n", event->name);
 
         rbusValue_t deviceOPInfoName =NULL, deviceOPInfoUuid =NULL, deviceOPInfoType = NULL, deviceOPInfoNotifyData = NULL, deviceLeOpType = NULL, deviceOPInfoWriteData = NULL;
@@ -1288,8 +1289,8 @@ btrMgrdeviceCallback (
         newEvent.m_deviceOpInfo.m_writeData[WriteDataLen] = '\0';
 
         BTRMGRLOG_INFO("setting newEvent values sucess for %s \n",event->name);
-     }
-     else if (strcmp(BTRMGR_RBUS_EVENT_BATTERY_INFO, event->name) == 0)
+    }
+    else if (strcmp(BTRMGR_RBUS_EVENT_BATTERY_INFO, event->name) == 0)
     {
         BTRMGRLOG_INFO("recived event name = %s\n", event->name);
         rbusValue_t BatteryInfoName = NULL, BatteryInfoUuid = NULL, BatteryInfoType = NULL, BatteryInfoBatteryLevel = NULL, BatteryInfoErrorValues = NULL,BatteryInfoFlags = NULL,BatteryInfoDeviceHandle = NULL;
@@ -1310,7 +1311,7 @@ btrMgrdeviceCallback (
 
         BatteryInfoDeviceHandle = rbusObject_GetValue(event->data,"BatteryInfoDeviceHandle");
         newEvent.m_batteryInfo.m_deviceHandle = (BTRMgrDeviceHandle)(rbusValue_GetUInt64(BatteryInfoDeviceHandle));
-        BTRMGRLOG_INFO("DeviceHandle - %lld \n",newEvent.m_batteryInfo.m_deviceHandle);	
+        BTRMGRLOG_INFO("DeviceHandle - %lld \n",newEvent.m_batteryInfo.m_deviceHandle);
 
         if (!strcmp(newEvent.m_batteryInfo.m_uuid,BTRMGR_UUID_BATTERY_LEVEL)) {
             BatteryInfoBatteryLevel = rbusObject_GetValue(event->data,"BatteryInfoBatteryLevel");
@@ -1329,12 +1330,13 @@ btrMgrdeviceCallback (
             BTRMGRLOG_INFO("Notification value : Battery Info Flags - %s\n",newEvent.m_batteryInfo.m_notifyData);
         }
     }
-     else {
+    else {
         BTRMGRLOG_ERROR ("Event is invalid\n");
         return;
-     }
-     if (m_eventCallbackFunction)
-         m_eventCallbackFunction (newEvent);
+    }
+
+    if (m_eventCallbackFunction)
+        m_eventCallbackFunction (newEvent);
 
     BTRMGRLOG_INFO ("posted event(%d) to listener successfully\n", newEvent.m_eventType);
     return;
