@@ -679,17 +679,17 @@ BTRMGR_SD_Check_Cellularmanager_ISOnline (
     rbusError_t retCode = RBUS_ERROR_BUS_ERROR;
     rbusValue_t value = NULL;
 
-
     BTRMGRLOG_INFO ("Getting X_RDK_status and X_RDK_enabled values ....\n");
     retCode = rbus_get(rbusHandle, "Device.Cellular.X_RDK_Status", &value);
-    BTRMGRLOG_INFO ("Print X_RDK_status = %s ....\n",rbusValue_GetString(value, NULL));
     if ((retCode == RBUS_ERROR_SUCCESS) && (value != NULL)) {
+        BTRMGRLOG_INFO ("Print X_RDK_status = %s ....\n",rbusValue_GetString(value, NULL));
         snprintf(lte_wan_status, (BTRMGR_STR_LEN_MAX - 1), "%s", rbusValue_GetString(value, NULL));
         rbusValue_Release(value);
     }
+
     retCode = rbus_get(rbusHandle, "Device.Cellular.X_RDK_Enable", &value);
-    BTRMGRLOG_INFO ("Print X_RDK_Enable = %d ....\n", rbusValue_GetBoolean(value));
     if ((retCode == RBUS_ERROR_SUCCESS) && (value != NULL)) {
+        BTRMGRLOG_INFO ("Print X_RDK_Enable = %d ....\n", rbusValue_GetBoolean(value));
         *lte_enable = rbusValue_GetBoolean(value);
         rbusValue_Release(value);
     }
