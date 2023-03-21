@@ -351,7 +351,11 @@ static gboolean btrMgr_ProvisionNotifyUpdateCb(gpointer usrData);
 static gboolean BTRMGR_CheckDeviceActivationStatus(gpointer user_data);
 static gboolean BTRMGR_GetDiscoveredBatteryDevices(gpointer user_data);
 static gboolean BTRMGR_ConnectBatteryDevices(gpointer user_data);
+static BTRMGR_Result_t BTRMGR_LE_RemoveServiceInfo(unsigned char aui8AdapterIdx,char *aUUID);
 #endif
+
+
+static BTRMGR_Result_t BTRMGR_LE_ReleaseAdvertisement (unsigned char aui8AdapterIdx);
 
 static void btrMgr_RemoveChars(char *src, char ch)
 {
@@ -6461,8 +6465,41 @@ BTRMGR_LE_StopAdvertisement (
             BTRMGRLOG_ERROR("Stopping advertisement has failed\n");
             lenBtrMgrResult = BTRMGR_RESULT_GENERIC_FAILURE;
         }
+
+#ifdef LE_MODE
+        BTRMGR_LE_RemoveServiceInfo(0, BTRMGR_DEVICE_INFORMATION_UUID);
+        if (gCellularModemIsOnline == TRUE) {
+           BTRMGR_LE_RemoveServiceInfo(0, BTRMGR_RDK_SERVICE_UUID_SETUP);
+        }
+#endif
+
         gIsDeviceAdvertising = FALSE;
     }
+
+    return lenBtrMgrResult;
+}
+
+static BTRMGR_Result_t
+BTRMGR_LE_ReleaseAdvertisement (
+    unsigned char aui8AdapterIdx
+) {
+    BTRMGR_Result_t lenBtrMgrResult = BTRMGR_RESULT_SUCCESS;
+
+        /* release advertisement */
+        BTRMGRLOG_INFO("Releasing advertisement\n");
+        if (enBTRCoreSuccess != BTRCore_ReleaseAdvertisement(ghBTRCoreHdl)) {
+            BTRMGRLOG_ERROR("Releasing advertisement has failed\n");
+            lenBtrMgrResult = BTRMGR_RESULT_GENERIC_FAILURE;
+        }
+
+#ifdef LE_MODE
+        BTRMGR_LE_RemoveServiceInfo(0, BTRMGR_DEVICE_INFORMATION_UUID);
+        if (gCellularModemIsOnline == TRUE) {
+            BTRMGR_LE_RemoveServiceInfo(0, BTRMGR_RDK_SERVICE_UUID_SETUP);
+        }
+#endif
+
+        gIsDeviceAdvertising = FALSE;
 
     return lenBtrMgrResult;
 }
@@ -6530,11 +6567,11 @@ BTRMGR_LE_SetServiceInfo (
     return lenBtrMgrResult;
 }
 
-BTRMGR_Result_t
+#ifdef LE_MODE
+static BTRMGR_Result_t
 BTRMGR_LE_RemoveServiceInfo(
     unsigned char aui8AdapterIdx,
-    char *aUUID)
-{
+    char *aUUID) {
     BTRMGR_Result_t lenBtrMgrResult = BTRMGR_RESULT_SUCCESS;
 
     BTRMGRLOG_INFO("Calling BTRCore_RemoveServiceInfo\n");
@@ -6545,6 +6582,7 @@ BTRMGR_LE_RemoveServiceInfo(
 
     return lenBtrMgrResult;
 }
+#endif
 
 BTRMGR_Result_t
 BTRMGR_LE_SetGattInfo (
@@ -7446,6 +7484,11 @@ btrMgr_DeviceDiscoveryCb (
 
         gIsAdapterDiscovering = astBTRCoreDiscoveryCbInfo->adapter.bDiscovering;
 
+        if(astBTRCoreDiscoveryCbInfo->adapter.bAdvertisingTimedout) {
+            BTRMGRLOG_INFO("Advertisement timeout!!\n");
+            BTRMGR_LE_ReleaseAdvertisement(0);
+            astBTRCoreDiscoveryCbInfo->adapter.bAdvertisingTimedout = FALSE;
+        }
 #if 0
         if (gfpcBBTRMgrEventOut && (gIsDiscoveryOpInternal == FALSE)) {
             BTRMGR_EventMessage_t lstEventMessage;
