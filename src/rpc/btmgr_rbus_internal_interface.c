@@ -980,53 +980,53 @@ btrMgr_EventCallback (
     BTRMGRLOG_INFO("printing EventMessage Type =%d \n", lstEventMessage.m_eventType);
     if ((lstEventMessage.m_eventType == BTRMGR_EVENT_RECEIVED_EXTERNAL_PAIR_REQUEST) && subscribed[0])
     {
-         BTRMGRLOG_INFO ("Post External Device Pair Request event\n");
+        BTRMGRLOG_INFO ("Post External Device Pair Request event\n");
 
-         BTRMGRLOG_INFO("devicetype = %d deviceName =%s deviceHandle =%lld \n",lstEventMessage.m_pairedDevice.m_deviceType, lstEventMessage.m_pairedDevice.m_name, lstEventMessage.m_externalDevice.m_deviceHandle);
+        BTRMGRLOG_INFO("devicetype = %d deviceName =%s deviceHandle =%lld \n",lstEventMessage.m_pairedDevice.m_deviceType, lstEventMessage.m_pairedDevice.m_name, lstEventMessage.m_externalDevice.m_deviceHandle);
 
-         rbusValue_Init(&value);
-         rbusValue_SetUInt64(value, (uint64_t)lstEventMessage.m_externalDevice.m_deviceHandle);
-         rbusObject_SetValue(data, "ExDeviceHandle", value);
-         rbusValue_Release(value);
+        rbusValue_Init(&value);
+        rbusValue_SetUInt64(value, (uint64_t)lstEventMessage.m_externalDevice.m_deviceHandle);
+        rbusObject_SetValue(data, "ExDeviceHandle", value);
+        rbusValue_Release(value);
 
-         rbusValue_Init(&value);
-         rbusValue_SetBytes(value, (uint8_t *)lstEventMessage.m_externalDevice.m_name, strlen(lstEventMessage.m_externalDevice.m_name));
-         rbusObject_SetValue(data, "ExDeviceName", value);
-         rbusValue_Release(value);
+        rbusValue_Init(&value);
+        rbusValue_SetBytes(value, (uint8_t *)lstEventMessage.m_externalDevice.m_name, strlen(lstEventMessage.m_externalDevice.m_name));
+        rbusObject_SetValue(data, "ExDeviceName", value);
+        rbusValue_Release(value);
 
-         rbusValue_Init(&value);
-         rbusValue_SetBytes(value, (uint8_t *)lstEventMessage.m_externalDevice.m_deviceAddress,
+        rbusValue_Init(&value);
+        rbusValue_SetBytes(value, (uint8_t *)lstEventMessage.m_externalDevice.m_deviceAddress,
                                    strlen(lstEventMessage.m_externalDevice.m_deviceAddress));
-         rbusObject_SetValue(data, "ExDeviceAddress", value);
-         rbusValue_Release(value);
+        rbusObject_SetValue(data, "ExDeviceAddress", value);
+        rbusValue_Release(value);
 
-         rbusValue_Init(&value);
-         rbusValue_SetUInt32(value, lstEventMessage.m_externalDevice.m_externalDevicePIN);
-         rbusObject_SetValue(data, "ExternalDevicePIN", value);
-         rbusValue_Release(value);
+        rbusValue_Init(&value);
+        rbusValue_SetUInt32(value, lstEventMessage.m_externalDevice.m_externalDevicePIN);
+        rbusObject_SetValue(data, "ExternalDevicePIN", value);
+        rbusValue_Release(value);
 
-         rbusValue_Init(&value);
-         rbusValue_SetByte(value, lstEventMessage.m_externalDevice.m_requestConfirmation);
-         rbusObject_SetValue(data, "RequestConfirmation", value);
-         rbusValue_Release(value);
+        rbusValue_Init(&value);
+        rbusValue_SetByte(value, lstEventMessage.m_externalDevice.m_requestConfirmation);
+        rbusObject_SetValue(data, "RequestConfirmation", value);
+        rbusValue_Release(value);
 
-         event.name = eventDataElements[0].name;
-         event.data = data;
-         event.type = RBUS_EVENT_GENERAL;
+        event.name = eventDataElements[0].name;
+        event.data = data;
+        event.type = RBUS_EVENT_GENERAL;
 
-         rc = rbusEvent_Publish(rbusHandle, &event);
-         rbusObject_Release(data);
+        rc = rbusEvent_Publish(rbusHandle, &event);
+        rbusObject_Release(data);
 
-         if(rc != RBUS_ERROR_SUCCESS)
-         {
+        if(rc != RBUS_ERROR_SUCCESS)
+        {
             BTRMGRLOG_INFO("rbusEvent_Publish Event failed: %d\n", rc);
             lenBtrMgrResult = BTRMGR_RESULT_GENERIC_FAILURE;
-         }
-         else
+        }
+        else
             BTRMGRLOG_INFO("rbusEvent_Publish Event success: %d\n", rc);
-     }
-     if ((lstEventMessage.m_eventType == BTRMGR_EVENT_RECEIVED_EXTERNAL_CONNECT_REQUEST) && subscribed[1])
-     {
+    }
+    if ((lstEventMessage.m_eventType == BTRMGR_EVENT_RECEIVED_EXTERNAL_CONNECT_REQUEST) && subscribed[1])
+    {
         BTRMGRLOG_INFO("Post External Device Connect Request event\n");
 
         BTRMGRLOG_INFO("deviceAdd = %s deviceName =%s deviceHandle =%lld \n",lstEventMessage.m_pairedDevice.m_deviceAddress, lstEventMessage.m_pairedDevice.m_name,lstEventMessage.m_externalDevice.m_deviceHandle);	
@@ -1056,16 +1056,16 @@ btrMgr_EventCallback (
 
         if(rc != RBUS_ERROR_SUCCESS)
         {
-           BTRMGRLOG_INFO("rbusEvent_Publish Event failed: %d\n", rc);
-           lenBtrMgrResult = BTRMGR_RESULT_GENERIC_FAILURE;
+            BTRMGRLOG_INFO("rbusEvent_Publish Event failed: %d\n", rc);
+            lenBtrMgrResult = BTRMGR_RESULT_GENERIC_FAILURE;
         }
         else
-           BTRMGRLOG_INFO("rbusEvent_Publish Event success: %d\n", rc);
-     }
-     if ( ((lstEventMessage.m_eventType == BTRMGR_EVENT_DEVICE_PAIRING_COMPLETE) && subscribed[2]) ||
+            BTRMGRLOG_INFO("rbusEvent_Publish Event success: %d\n", rc);
+    }
+    if ( ((lstEventMessage.m_eventType == BTRMGR_EVENT_DEVICE_PAIRING_COMPLETE) && subscribed[2]) ||
 	  ((lstEventMessage.m_eventType == BTRMGR_EVENT_DEVICE_PAIRING_FAILED) && subscribed[3]) ||
           ((lstEventMessage.m_eventType == BTRMGR_EVENT_DEVICE_DISCOVERY_UPDATE) && subscribed[4]) )
-     {
+    {
 
         BTRMGRLOG_INFO("deviceAdd = %s deviceName =%s deviceHandle =%lld \n",lstEventMessage.m_discoveredDevice.m_deviceAddress, lstEventMessage.m_discoveredDevice.m_name,lstEventMessage.m_discoveredDevice.m_deviceHandle);
 
@@ -1090,21 +1090,21 @@ btrMgr_EventCallback (
         rbusObject_SetValue(data, "DiscDeviceAddress", value);
         rbusValue_Release(value);
 
-	if(lstEventMessage.m_eventType == BTRMGR_EVENT_DEVICE_PAIRING_COMPLETE)
+        if(lstEventMessage.m_eventType == BTRMGR_EVENT_DEVICE_PAIRING_COMPLETE)
         {
-           event.name = eventDataElements[2].name;
+            event.name = eventDataElements[2].name;
         }
-	else if (lstEventMessage.m_eventType == BTRMGR_EVENT_DEVICE_PAIRING_FAILED)
+        else if (lstEventMessage.m_eventType == BTRMGR_EVENT_DEVICE_PAIRING_FAILED)
         {
-           event.name = eventDataElements[3].name;
+            event.name = eventDataElements[3].name;
         }
         else if (lstEventMessage.m_eventType == BTRMGR_EVENT_DEVICE_DISCOVERY_UPDATE)
-	{
-	   event.name = eventDataElements[4].name;
-        }
-	else
         {
-           BTRMGRLOG_INFO("Invalid Event...\n");
+            event.name = eventDataElements[4].name;
+        }       
+        else
+        {
+            BTRMGRLOG_INFO("Invalid Event...\n");
         }
 
         event.data = data;
@@ -1113,206 +1113,206 @@ btrMgr_EventCallback (
         rc = rbusEvent_Publish(rbusHandle, &event);
         rbusObject_Release(data);
 
-       if(rc != RBUS_ERROR_SUCCESS)
-       {
-          BTRMGRLOG_INFO("rbusEvent_Publish Event failed: %d\n", rc);
-          lenBtrMgrResult = BTRMGR_RESULT_GENERIC_FAILURE;
-       }
-       else
-          BTRMGRLOG_INFO("rbusEvent_Publish Event success: %d\n", rc);
-     }
-     if ( ((lstEventMessage.m_eventType == BTRMGR_EVENT_DEVICE_UNPAIRING_COMPLETE) && subscribed[5]) ||
+        if(rc != RBUS_ERROR_SUCCESS)
+        {
+            BTRMGRLOG_INFO("rbusEvent_Publish Event failed: %d\n", rc);
+            lenBtrMgrResult = BTRMGR_RESULT_GENERIC_FAILURE;
+        }
+        else
+            BTRMGRLOG_INFO("rbusEvent_Publish Event success: %d\n", rc);
+    }
+    if ( ((lstEventMessage.m_eventType == BTRMGR_EVENT_DEVICE_UNPAIRING_COMPLETE) && subscribed[5]) ||
           ((lstEventMessage.m_eventType == BTRMGR_EVENT_DEVICE_UNPAIRING_FAILED) && subscribed[6]) ||
           ((lstEventMessage.m_eventType == BTRMGR_EVENT_DEVICE_CONNECTION_COMPLETE) && subscribed[7]) ||
           ((lstEventMessage.m_eventType == BTRMGR_EVENT_DEVICE_CONNECTION_FAILED) && subscribed[8]) ||
           ((lstEventMessage.m_eventType == BTRMGR_EVENT_DEVICE_DISCONNECT_COMPLETE) && subscribed[9]) ||
-	  ((lstEventMessage.m_eventType == BTRMGR_EVENT_DEVICE_DISCONNECT_FAILED) && subscribed[10]) ||
+	      ((lstEventMessage.m_eventType == BTRMGR_EVENT_DEVICE_DISCONNECT_FAILED) && subscribed[10]) ||
           ((lstEventMessage.m_eventType == BTRMGR_EVENT_DEVICE_FOUND) && subscribed[11]) ||
           ((lstEventMessage.m_eventType == BTRMGR_EVENT_DEVICE_OUT_OF_RANGE) && subscribed[12]) )
-     {
-         BTRMGRLOG_INFO("devicetype = %d deviceName =%s deviceHandle =%lld \n",lstEventMessage.m_pairedDevice.m_deviceType, lstEventMessage.m_pairedDevice.m_name, lstEventMessage.m_pairedDevice.m_deviceHandle);
+    {
+        BTRMGRLOG_INFO("devicetype = %d deviceName =%s deviceHandle =%lld \n",lstEventMessage.m_pairedDevice.m_deviceType, lstEventMessage.m_pairedDevice.m_name, lstEventMessage.m_pairedDevice.m_deviceHandle);
 
-         rbusValue_Init(&value);
-         rbusValue_SetByte(value, lstEventMessage.m_pairedDevice.m_deviceType);
-         rbusObject_SetValue(data, "PairedDeviceType", value);
-         rbusValue_Release(value);
+        rbusValue_Init(&value);
+        rbusValue_SetByte(value, lstEventMessage.m_pairedDevice.m_deviceType);
+        rbusObject_SetValue(data, "PairedDeviceType", value);
+        rbusValue_Release(value);
 
-         rbusValue_Init(&value);
-         rbusValue_SetBytes(value, (uint8_t *)lstEventMessage.m_pairedDevice.m_name, strlen(lstEventMessage.m_pairedDevice.m_name));
-         rbusObject_SetValue(data, "PairedDeviceName", value);
-         rbusValue_Release(value);
+        rbusValue_Init(&value);
+        rbusValue_SetBytes(value, (uint8_t *)lstEventMessage.m_pairedDevice.m_name, strlen(lstEventMessage.m_pairedDevice.m_name));
+        rbusObject_SetValue(data, "PairedDeviceName", value);
+        rbusValue_Release(value);
 
-         rbusValue_Init(&value);
-         rbusValue_SetUInt64(value, (uint64_t)lstEventMessage.m_pairedDevice.m_deviceHandle);
-         rbusObject_SetValue(data, "PairedDeviceHandle", value);
-         rbusValue_Release(value);
+        rbusValue_Init(&value);
+        rbusValue_SetUInt64(value, (uint64_t)lstEventMessage.m_pairedDevice.m_deviceHandle);
+        rbusObject_SetValue(data, "PairedDeviceHandle", value);
+        rbusValue_Release(value);
 
-         rbusValue_Init(&value);
-         rbusValue_SetBytes(value, (uint8_t *)lstEventMessage.m_pairedDevice.m_deviceAddress,
+        rbusValue_Init(&value);
+        rbusValue_SetBytes(value, (uint8_t *)lstEventMessage.m_pairedDevice.m_deviceAddress,
                                 strlen(lstEventMessage.m_pairedDevice.m_deviceAddress));
-         rbusObject_SetValue(data, "PairedDeviceAddress", value);
-         rbusValue_Release(value);
+        rbusObject_SetValue(data, "PairedDeviceAddress", value);
+        rbusValue_Release(value);
 
-	 rbusValue_Init(&value);
-         rbusValue_SetByte(value, lstEventMessage.m_pairedDevice.m_isLastConnectedDevice);
-         rbusObject_SetValue(data, "LastConnectedDevice", value);
-         rbusValue_Release(value);
+	    rbusValue_Init(&value);
+        rbusValue_SetByte(value, lstEventMessage.m_pairedDevice.m_isLastConnectedDevice);
+        rbusObject_SetValue(data, "LastConnectedDevice", value);
+        rbusValue_Release(value);
 
-         if (lstEventMessage.m_eventType == BTRMGR_EVENT_DEVICE_UNPAIRING_COMPLETE)
-         {
+        if (lstEventMessage.m_eventType == BTRMGR_EVENT_DEVICE_UNPAIRING_COMPLETE)
+        {
             event.name = eventDataElements[5].name;
-         }
-         else if(lstEventMessage.m_eventType == BTRMGR_EVENT_DEVICE_UNPAIRING_FAILED)
-         {
+        }
+        else if(lstEventMessage.m_eventType == BTRMGR_EVENT_DEVICE_UNPAIRING_FAILED)
+        {
             event.name = eventDataElements[6].name;
-         }
-         else if(lstEventMessage.m_eventType == BTRMGR_EVENT_DEVICE_CONNECTION_COMPLETE)
-         {
+        }
+        else if(lstEventMessage.m_eventType == BTRMGR_EVENT_DEVICE_CONNECTION_COMPLETE)
+        {
             event.name = eventDataElements[7].name;
-         }
-	 else if (lstEventMessage.m_eventType == BTRMGR_EVENT_DEVICE_CONNECTION_FAILED)
-         {
+        }
+	    else if (lstEventMessage.m_eventType == BTRMGR_EVENT_DEVICE_CONNECTION_FAILED)
+        {
             event.name = eventDataElements[8].name;
-         }
-         else if(lstEventMessage.m_eventType == BTRMGR_EVENT_DEVICE_DISCONNECT_COMPLETE)
-         {
+        }
+        else if(lstEventMessage.m_eventType == BTRMGR_EVENT_DEVICE_DISCONNECT_COMPLETE)
+        {
             event.name = eventDataElements[9].name;
-	 }
-	 else if(lstEventMessage.m_eventType == BTRMGR_EVENT_DEVICE_DISCONNECT_FAILED)
-         {
+	    }
+	    else if(lstEventMessage.m_eventType == BTRMGR_EVENT_DEVICE_DISCONNECT_FAILED)
+        {
             event.name = eventDataElements[10].name;
-	 }
-	 else if (lstEventMessage.m_eventType == BTRMGR_EVENT_DEVICE_FOUND)
-	 {
+	    }
+	    else if (lstEventMessage.m_eventType == BTRMGR_EVENT_DEVICE_FOUND)
+	    {
             event.name = eventDataElements[11].name;
-         }
-	 else if (lstEventMessage.m_eventType == BTRMGR_EVENT_DEVICE_OUT_OF_RANGE)
-	 {
+        }
+	    else if (lstEventMessage.m_eventType == BTRMGR_EVENT_DEVICE_OUT_OF_RANGE)
+	    {
             event.name = eventDataElements[12].name;
-         }
-         else
-         {
+        }
+        else
+        {
             BTRMGRLOG_INFO("Invalid event...\n");
-	 }
+	    }
 
-         event.data = data;
-         event.type = RBUS_EVENT_GENERAL;
+        event.data = data;
+        event.type = RBUS_EVENT_GENERAL;
 
-         rc = rbusEvent_Publish(rbusHandle, &event);
-         rbusObject_Release(data);
+        rc = rbusEvent_Publish(rbusHandle, &event);
+        rbusObject_Release(data);
 
-         if(rc != RBUS_ERROR_SUCCESS)
-         {
+        if(rc != RBUS_ERROR_SUCCESS)
+        {
             BTRMGRLOG_INFO("rbusEvent_Publish Event failed: %d\n", rc);
             lenBtrMgrResult = BTRMGR_RESULT_GENERIC_FAILURE;
-         }
-         else
-           BTRMGRLOG_INFO("rbusEvent_Publish Event success: %d\n", rc);
-     }
-     if( ((lstEventMessage.m_eventType == BTRMGR_EVENT_DEVICE_OP_READY) && subscribed[13]) ||
+        }
+        else
+            BTRMGRLOG_INFO("rbusEvent_Publish Event success: %d\n", rc);
+    }
+    if( ((lstEventMessage.m_eventType == BTRMGR_EVENT_DEVICE_OP_READY) && subscribed[13]) ||
 	 ((lstEventMessage.m_eventType == BTRMGR_EVENT_DEVICE_OP_INFORMATION) && subscribed[14]) )
-     {
+    {
 
-	 BTRMGRLOG_INFO("devicetype = %d deviceName =%s \n",lstEventMessage.m_deviceOpInfo.m_deviceType, lstEventMessage.m_deviceOpInfo.m_name);
+	     BTRMGRLOG_INFO("devicetype = %d deviceName =%s \n",lstEventMessage.m_deviceOpInfo.m_deviceType, lstEventMessage.m_deviceOpInfo.m_name);
 
-	 rbusValue_Init(&value);
-         rbusValue_SetBytes(value, (uint8_t *)lstEventMessage.m_deviceOpInfo.m_name, strlen(lstEventMessage.m_deviceOpInfo.m_name));
-         rbusObject_SetValue(data, "DeviceOPInfoName", value);
-         rbusValue_Release(value);
+	    rbusValue_Init(&value);
+        rbusValue_SetBytes(value, (uint8_t *)lstEventMessage.m_deviceOpInfo.m_name, strlen(lstEventMessage.m_deviceOpInfo.m_name));
+        rbusObject_SetValue(data, "DeviceOPInfoName", value);
+        rbusValue_Release(value);
 
-	 rbusValue_Init(&value);
-         rbusValue_SetBytes(value, (uint8_t *)lstEventMessage.m_deviceOpInfo.m_uuid, strlen(lstEventMessage.m_deviceOpInfo.m_uuid));
-         rbusObject_SetValue(data, "DeviceOPInfoUuid", value);
-         rbusValue_Release(value);
+	    rbusValue_Init(&value);
+        rbusValue_SetBytes(value, (uint8_t *)lstEventMessage.m_deviceOpInfo.m_uuid, strlen(lstEventMessage.m_deviceOpInfo.m_uuid));
+        rbusObject_SetValue(data, "DeviceOPInfoUuid", value);
+        rbusValue_Release(value);
 
-         rbusValue_Init(&value);
-         rbusValue_SetByte(value, lstEventMessage.m_deviceOpInfo.m_deviceType);
-         rbusObject_SetValue(data, "DeviceOPInfoType", value);
-         rbusValue_Release(value);
+        rbusValue_Init(&value);
+        rbusValue_SetByte(value, lstEventMessage.m_deviceOpInfo.m_deviceType);
+        rbusObject_SetValue(data, "DeviceOPInfoType", value);
+        rbusValue_Release(value);
 
-         rbusValue_Init(&value);
-         rbusValue_SetBytes(value, (uint8_t *)lstEventMessage.m_deviceOpInfo.m_notifyData, strlen(lstEventMessage.m_deviceOpInfo.m_notifyData));
-         rbusObject_SetValue(data, "DeviceOPInfoNotifyData", value);
-         rbusValue_Release(value);
+        rbusValue_Init(&value);
+        rbusValue_SetBytes(value, (uint8_t *)lstEventMessage.m_deviceOpInfo.m_notifyData, strlen(lstEventMessage.m_deviceOpInfo.m_notifyData));
+        rbusObject_SetValue(data, "DeviceOPInfoNotifyData", value);
+        rbusValue_Release(value);
 
-         rbusValue_Init(&value);
-         rbusValue_SetByte(value, lstEventMessage.m_deviceOpInfo.m_leOpType);
-         rbusObject_SetValue(data, "DeviceLeOpType", value);
-         rbusValue_Release(value);
+        rbusValue_Init(&value);
+        rbusValue_SetByte(value, lstEventMessage.m_deviceOpInfo.m_leOpType);
+        rbusObject_SetValue(data, "DeviceLeOpType", value);
+        rbusValue_Release(value);
 
-	 rbusValue_Init(&value);
-         rbusValue_SetBytes(value, (uint8_t *)lstEventMessage.m_deviceOpInfo.m_writeData, strlen(lstEventMessage.m_deviceOpInfo.m_writeData));
-         rbusObject_SetValue(data, "DeviceOPInfoWriteData", value);
-         rbusValue_Release(value);
+	    rbusValue_Init(&value);
+        rbusValue_SetBytes(value, (uint8_t *)lstEventMessage.m_deviceOpInfo.m_writeData, strlen(lstEventMessage.m_deviceOpInfo.m_writeData));
+        rbusObject_SetValue(data, "DeviceOPInfoWriteData", value);
+        rbusValue_Release(value);
 
-         if(lstEventMessage.m_eventType == BTRMGR_EVENT_DEVICE_OP_READY)
-         {
+        if(lstEventMessage.m_eventType == BTRMGR_EVENT_DEVICE_OP_READY)
+        {
             BTRMGRLOG_WARN ("Post  Device OP ready event\n");
             event.name = eventDataElements[13].name;
-         }
-         else if (lstEventMessage.m_eventType == BTRMGR_EVENT_DEVICE_OP_INFORMATION)
-         {
+        }
+        else if (lstEventMessage.m_eventType == BTRMGR_EVENT_DEVICE_OP_INFORMATION)
+        {
             BTRMGRLOG_WARN ("Post  Device OP INFORMATION event\n");
             event.name = eventDataElements[14].name;
-         }
+        }
 
-         event.data = data;
-         event.type = RBUS_EVENT_GENERAL;
+        event.data = data;
+        event.type = RBUS_EVENT_GENERAL;
 
-         rc = rbusEvent_Publish(rbusHandle, &event);
-         rbusObject_Release(data);
+        rc = rbusEvent_Publish(rbusHandle, &event);
+        rbusObject_Release(data);
 
-         if(rc != RBUS_ERROR_SUCCESS)
-         {
+        if(rc != RBUS_ERROR_SUCCESS)
+        {
             BTRMGRLOG_INFO("rbusEvent_Publish Event failed: %d\n", rc);
             lenBtrMgrResult = BTRMGR_RESULT_GENERIC_FAILURE;
-         }
-         else
-           BTRMGRLOG_INFO("rbusEvent_Publish Event success: %d\n", rc);
-     }
+        }
+        else
+            BTRMGRLOG_INFO("rbusEvent_Publish Event success: %d\n", rc);
+    }
 
-     if(((lstEventMessage.m_eventType == BTRMGR_EVENT_BATTERY_INFO) && subscribed[15]))
-     {
-         BTRMGRLOG_INFO("devicetype = %d deviceName =%s \n",lstEventMessage.m_batteryInfo.m_deviceType, lstEventMessage.m_batteryInfo.m_name);
+    if(((lstEventMessage.m_eventType == BTRMGR_EVENT_BATTERY_INFO) && subscribed[15]))
+    {
+        BTRMGRLOG_INFO("devicetype = %d deviceName =%s \n",lstEventMessage.m_batteryInfo.m_deviceType, lstEventMessage.m_batteryInfo.m_name);
 
-         rbusValue_Init(&value);
-         rbusValue_SetBytes(value, (uint8_t *)lstEventMessage.m_batteryInfo.m_name, strlen(lstEventMessage.m_batteryInfo.m_name));
-         rbusObject_SetValue(data, "BatteryInfoName", value);
-         rbusValue_Release(value);
+        rbusValue_Init(&value);
+        rbusValue_SetBytes(value, (uint8_t *)lstEventMessage.m_batteryInfo.m_name, strlen(lstEventMessage.m_batteryInfo.m_name));
+        rbusObject_SetValue(data, "BatteryInfoName", value);
+        rbusValue_Release(value);
 
-         rbusValue_Init(&value);
-         rbusValue_SetByte(value, lstEventMessage.m_batteryInfo.m_deviceType);
-         rbusObject_SetValue(data, "BatteryInfoType", value);
-         rbusValue_Release(value);
+        rbusValue_Init(&value);
+        rbusValue_SetByte(value, lstEventMessage.m_batteryInfo.m_deviceType);
+        rbusObject_SetValue(data, "BatteryInfoType", value);
+        rbusValue_Release(value);
 
-         rbusValue_Init(&value);
-         rbusValue_SetBytes(value, (uint8_t *)lstEventMessage.m_batteryInfo.m_uuid, strlen(lstEventMessage.m_batteryInfo.m_uuid));
-         rbusObject_SetValue(data, "BatteryInfoUuid", value);
-         rbusValue_Release(value);
+        rbusValue_Init(&value);
+        rbusValue_SetBytes(value, (uint8_t *)lstEventMessage.m_batteryInfo.m_uuid, strlen(lstEventMessage.m_batteryInfo.m_uuid));
+        rbusObject_SetValue(data, "BatteryInfoUuid", value);
+        rbusValue_Release(value);
 
-         rbusValue_Init(&value);
-         rbusValue_SetUInt64(value, (uint64_t)lstEventMessage.m_batteryInfo.m_deviceHandle);
-         rbusObject_SetValue(data, "BatteryInfoDeviceHandle", value);
-         rbusValue_Release(value);
+        rbusValue_Init(&value);
+        rbusValue_SetUInt64(value, (uint64_t)lstEventMessage.m_batteryInfo.m_deviceHandle);
+        rbusObject_SetValue(data, "BatteryInfoDeviceHandle", value);
+        rbusValue_Release(value);
 
-	 BTRMGRLOG_INFO("Battery Notification from internal interface : value - %s UUID - %s \n",lstEventMessage.m_batteryInfo.m_notifyData,lstEventMessage.m_batteryInfo.m_uuid);
+	    BTRMGRLOG_INFO("Battery Notification from internal interface : value - %s UUID - %s \n",lstEventMessage.m_batteryInfo.m_notifyData,lstEventMessage.m_batteryInfo.m_uuid);
 
-	 if (!strcmp(lstEventMessage.m_batteryInfo.m_uuid,BTRMGR_UUID_BATTERY_LEVEL)) {
-             rbusValue_Init(&value);
-             rbusValue_SetBytes(value, (uint8_t *)lstEventMessage.m_batteryInfo.m_notifyData, strlen(lstEventMessage.m_batteryInfo.m_notifyData));
-             rbusObject_SetValue(data, "BatteryInfoBatteryLevel", value);
-             rbusValue_Release(value);
-         } else if (!strcmp(lstEventMessage.m_batteryInfo.m_uuid,BTRMGR_UUID_BATTERY_FLAGS)) {
-             rbusValue_Init(&value);
-             rbusValue_SetBytes(value, (uint8_t *)lstEventMessage.m_batteryInfo.m_notifyData, strlen(lstEventMessage.m_batteryInfo.m_notifyData));
-             rbusObject_SetValue(data, "BatteryInfoFlags", value);
-             rbusValue_Release(value);
-         } else if (!strcmp(lstEventMessage.m_batteryInfo.m_uuid,BTRMGR_UUID_BATTERY_ERROR_VALUES)) {
-             rbusValue_Init(&value);
-             rbusValue_SetBytes(value, (uint8_t *)lstEventMessage.m_batteryInfo.m_notifyData, strlen(lstEventMessage.m_batteryInfo.m_notifyData));
-             rbusObject_SetValue(data, "BatteryInfoErrorValues", value);
-             rbusValue_Release(value);
-         }
+	    if (!strcmp(lstEventMessage.m_batteryInfo.m_uuid,BTRMGR_UUID_BATTERY_LEVEL)) {
+            rbusValue_Init(&value);
+            rbusValue_SetBytes(value, (uint8_t *)lstEventMessage.m_batteryInfo.m_notifyData, strlen(lstEventMessage.m_batteryInfo.m_notifyData));
+            rbusObject_SetValue(data, "BatteryInfoBatteryLevel", value);
+            rbusValue_Release(value);
+        } else if (!strcmp(lstEventMessage.m_batteryInfo.m_uuid,BTRMGR_UUID_BATTERY_FLAGS)) {
+            rbusValue_Init(&value);
+            rbusValue_SetBytes(value, (uint8_t *)lstEventMessage.m_batteryInfo.m_notifyData, strlen(lstEventMessage.m_batteryInfo.m_notifyData));
+            rbusObject_SetValue(data, "BatteryInfoFlags", value);
+            rbusValue_Release(value);
+        } else if (!strcmp(lstEventMessage.m_batteryInfo.m_uuid,BTRMGR_UUID_BATTERY_ERROR_VALUES)) {
+            rbusValue_Init(&value);
+            rbusValue_SetBytes(value, (uint8_t *)lstEventMessage.m_batteryInfo.m_notifyData, strlen(lstEventMessage.m_batteryInfo.m_notifyData));
+            rbusObject_SetValue(data, "BatteryInfoErrorValues", value);
+            rbusValue_Release(value);
+        }
 
 	 rbusValue_Init(&value);
          
@@ -1322,19 +1322,19 @@ btrMgr_EventCallback (
          event.data = data;
          event.type = RBUS_EVENT_GENERAL;
 
-         rc = rbusEvent_Publish(rbusHandle, &event);
-         rbusObject_Release(data);
+        rc = rbusEvent_Publish(rbusHandle, &event);
+        rbusObject_Release(data);
 
-         if(rc != RBUS_ERROR_SUCCESS)
-         {
+        if(rc != RBUS_ERROR_SUCCESS)
+        {
             BTRMGRLOG_INFO("rbusEvent_Publish Event failed: %d\n", rc);
             lenBtrMgrResult = BTRMGR_RESULT_GENERIC_FAILURE;
-         }
-         else
-           BTRMGRLOG_INFO("rbusEvent_Publish Event success: %d\n", rc);
-     }
+        }
+        else
+            BTRMGRLOG_INFO("rbusEvent_Publish Event success: %d\n", rc);
+    }
 
-     return lenBtrMgrResult;
+    return lenBtrMgrResult;
 }
 
 rbusError_t eventSubHandler(rbusHandle_t handle, rbusEventSubAction_t action, const char* eventName, rbusFilter_t filter, int32_t interval, bool* autoPublish)

@@ -1472,6 +1472,83 @@ BTRMGR_SetDeviceVolumeMute (
 }
 
 BTRMGR_Result_t
+BTRMGR_GetDeviceDelay (
+    unsigned char                aui8AdapterIdx,
+    BTRMgrDeviceHandle           ahBTRMgrDevHdl,
+    BTRMGR_DeviceOperationType_t deviceOpType,
+    unsigned int *puiDelay,
+    unsigned int *puiMsInQueue
+) {
+
+    BTRMGR_Result_t rc = BTRMGR_RESULT_SUCCESS;
+    IARM_Result_t retCode = IARM_RESULT_SUCCESS;
+    BTRMGR_IARMDeviceDelay_t devdelay;
+
+    if ((BTRMGR_ADAPTER_COUNT_MAX < aui8AdapterIdx) || (NULL == puiDelay) || (NULL == puiMsInQueue)) {
+        rc = BTRMGR_RESULT_INVALID_INPUT;
+        BTRMGRLOG_ERROR ("Input is invalid\n");
+        return rc;
+    }
+
+    MEMSET_S(&devdelay, sizeof(BTRMGR_IARMDeviceDelay_t), 0, sizeof(BTRMGR_IARMDeviceDelay_t));
+    devdelay.m_adapterIndex    = aui8AdapterIdx;
+    devdelay.m_deviceHandle    = ahBTRMgrDevHdl;
+    devdelay.m_deviceOpType    = deviceOpType;
+
+    retCode = IARM_Bus_Call_with_IPCTimeout(IARM_BUS_BTRMGR_NAME, BTRMGR_IARM_METHOD_GET_DEVICE_DELAY_INFO, (void*)&devdelay, sizeof(BTRMGR_IARMMediaProperty_t), BTRMGR_IARM_METHOD_CALL_TIMEOUT_DEFAULT_MS);
+
+    if (IARM_RESULT_SUCCESS == retCode) {
+        *puiDelay =  devdelay.m_delay;
+        *puiMsInQueue   =  devdelay.m_msinqueue;
+        BTRMGRLOG_INFO ("Success\n");
+    }
+    else {
+        rc = BTRMGR_RESULT_GENERIC_FAILURE;
+        BTRMGRLOG_ERROR ("Failed; RetCode = %d\n", retCode);
+    }
+
+    return rc;
+}
+
+
+BTRMGR_Result_t
+BTRMGR_SetDeviceDelay (
+    unsigned char                aui8AdapterIdx,
+    BTRMgrDeviceHandle           ahBTRMgrDevHdl,
+    BTRMGR_DeviceOperationType_t deviceOpType,
+    unsigned int                 uiDelay
+    ) {
+
+    BTRMGR_Result_t rc = BTRMGR_RESULT_SUCCESS;
+    IARM_Result_t retCode = IARM_RESULT_SUCCESS;
+    BTRMGR_IARMDeviceDelay_t devdelay;
+
+    if (BTRMGR_ADAPTER_COUNT_MAX < aui8AdapterIdx) {
+        rc = BTRMGR_RESULT_INVALID_INPUT;
+        BTRMGRLOG_ERROR ("Input is invalid\n");
+        return rc;
+    }
+
+    MEMSET_S(&devdelay, sizeof(BTRMGR_IARMDeviceDelay_t), 0, sizeof(BTRMGR_IARMDeviceDelay_t));
+    devdelay.m_adapterIndex    = aui8AdapterIdx;
+    devdelay.m_deviceHandle    = ahBTRMgrDevHdl;
+    devdelay.m_deviceOpType    = deviceOpType;
+    devdelay.m_delay          = uiDelay;
+
+    retCode = IARM_Bus_Call_with_IPCTimeout(IARM_BUS_BTRMGR_NAME, BTRMGR_IARM_METHOD_SET_DEVICE_DELAY_INFO, (void*)&devdelay, sizeof(BTRMGR_IARMMediaProperty_t), BTRMGR_IARM_METHOD_CALL_TIMEOUT_DEFAULT_MS);
+
+    if (IARM_RESULT_SUCCESS == retCode) {
+        BTRMGRLOG_INFO ("Success\n");
+    }
+    else {
+        rc = BTRMGR_RESULT_GENERIC_FAILURE;
+        BTRMGRLOG_ERROR ("Failed; RetCode = %d\n", retCode);
+    }
+
+    return rc;
+}
+
+BTRMGR_Result_t
 BTRMGR_GetMediaTrackInfo (
     unsigned char                index_of_adapter,
     BTRMgrDeviceHandle           handle,

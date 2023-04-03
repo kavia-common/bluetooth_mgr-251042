@@ -325,6 +325,74 @@ BTRMgr_SO_GetVolume (
 
 
 eBTRMgrRet
+BTRMgr_SO_SetDelay (
+    tBTRMgrSoHdl            hBTRMgrSoHdl,
+    unsigned int                ui16Delay
+) {
+    eBTRMgrRet      leBtrMgrSoRet  = eBTRMgrSuccess;
+    stBTRMgrSOHdl*  pstBtrMgrSoHdl = (stBTRMgrSOHdl*)hBTRMgrSoHdl;
+    eBTRMgrSOGstRet leBtrMgrSoGstRet = eBTRMgrSOGstSuccess;
+    if (!hBTRMgrSoHdl)
+    {
+        BTRMGRLOG_ERROR("invalid parameter: hBTRMgrSoHdl");
+        return eBTRMgrFailInArg;
+    }
+
+    if ((leBtrMgrSoGstRet = BTMgr_SO_GstSetDelay(pstBtrMgrSoHdl->hBTRMgrSoGstHdl, ui16Delay)) != eBTRMgrSOGstSuccess) {
+         BTRMGRLOG_ERROR("Return Status = %d - Failed to set delay\n", leBtrMgrSoGstRet);
+         leBtrMgrSoRet  = eBTRMgrFailure;
+    } else {
+         //pstBtrMgrSoHdl->lstBtrMgrSoStatus.ui8Volume = ui16Delay;
+         BTRMGRLOG_INFO("Delay set %d success \n", ui16Delay);
+    }
+
+    return leBtrMgrSoRet;
+}
+
+
+eBTRMgrRet
+BTRMgr_SO_GetDelay (
+    tBTRMgrSoHdl            hBTRMgrSoHdl,
+    unsigned int*               ui16Delay,
+    unsigned int*               ui16MsInQueue
+) {
+    eBTRMgrRet      leBtrMgrSoRet  = eBTRMgrSuccess;
+    stBTRMgrSOHdl*  pstBtrMgrSoHdl = (stBTRMgrSOHdl*)hBTRMgrSoHdl;
+    eBTRMgrSOGstRet leBtrMgrSoGstRet = eBTRMgrSOGstSuccess;
+    unsigned int  lui16GstDelay;
+    unsigned int  lui16MsInQueue;
+
+    if(!ui16Delay || !pstBtrMgrSoHdl || !ui16MsInQueue) {
+       leBtrMgrSoRet  = eBTRMgrFailure;
+       return leBtrMgrSoRet;
+    }
+
+    if ((leBtrMgrSoGstRet = BTMgr_SO_GstGetDelay(pstBtrMgrSoHdl->hBTRMgrSoGstHdl, &lui16GstDelay, &lui16MsInQueue )) != eBTRMgrSOGstSuccess) {
+         BTRMGRLOG_ERROR("Return Status = %d - Failed to get delay\n", leBtrMgrSoGstRet);
+         leBtrMgrSoRet  = eBTRMgrFailure;
+    } else {
+         *ui16Delay = lui16GstDelay;
+         *ui16MsInQueue = lui16MsInQueue;
+         BTRMGRLOG_INFO("Delay get %d success (ms in queue: %d) \n", lui16GstDelay, lui16MsInQueue);
+    }
+
+    return leBtrMgrSoRet;
+}
+
+eBTRMgrRet
+BTRMgr_SO_UpdateDelayDynamically (
+    tBTRMgrSoHdl            hBTRMgrSoHdl,
+    unsigned int            ui16DeviceDelay
+) {
+    unsigned int newDelay;
+    //calculate new delay
+    BTRMgr_SO_GstCalculateDelayNeeded(hBTRMgrSoHdl, ui16DeviceDelay, &newDelay);
+    //set new delay
+    BTMgr_SO_GstSetDelay(hBTRMgrSoHdl, newDelay);
+    return eBTRMgrSuccess;
+}
+
+eBTRMgrRet
 BTRMgr_SO_SetMute (
     tBTRMgrSoHdl       hBTRMgrSoHdl,
     gboolean           Mute
@@ -706,7 +774,9 @@ BTRMgr_SO_Start (
                                                 lui8SbcMaxBitpool,
                                                 lui16SbcFrameLen,
                                                 apstBtrMgrSoOutASettings->i32BtrMgrDevFd,
-                                                apstBtrMgrSoOutASettings->i32BtrMgrDevMtu)) != eBTRMgrSOGstSuccess) {
+                                                apstBtrMgrSoOutASettings->i32BtrMgrDevMtu,
+                                                apstBtrMgrSoOutASettings->ui32BtrMgrDevDelay
+                                                )) != eBTRMgrSOGstSuccess) {
         BTRMGRLOG_ERROR("Return Status = %d\n", leBtrMgrSoGstRet);
         leBtrMgrSoRet = eBTRMgrFailure;
     }

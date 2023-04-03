@@ -136,7 +136,8 @@ eBTRMgrSOGstRet BTRMgr_SO_GstStart (tBTRMgrSoGstHdl hBTRMgrSoGstHdl,
                                     unsigned char aui8SbcMaxBitpool,
                                     unsigned short aui16SbcFrameLength,
                                     int ai32BTDevFd,
-                                    int ai32BTDevMTU);
+                                    int ai32BTDevMTU,
+                                    unsigned int    ai32BTDevDelay);
 
 /**
  * @brief This API stops the current playback and sets the state as NULL.
@@ -207,6 +208,41 @@ eBTRMgrSOGstRet BTRMgr_SO_GstSetVolume (tBTRMgrSoGstHdl hBTRMgrSoGstHdl, unsigne
  * @retval eBTRMgrSOGstSuccess  on success, appropriate  error code otherwise.
  */
 eBTRMgrSOGstRet BTRMgr_SO_GstGetVolume (tBTRMgrSoGstHdl hBTRMgrSoGstHdl, unsigned char * ui8Volume);
+/**
+ * @brief This API Gets the delay of current stream and the number of ms in the delay queue.
+ *
+ * @param[in]  hBTRMgrSoGstHdl      Handle to the stream in interface.
+ * @param[in]  pui16Delay            Output delay.
+ * @param[in]  pui16Delay            data in ms in the gstreamer delay queue.
+ *
+ * @return Returns the status of the operation.
+ * @retval eBTRMgrSOGstSuccess  on success, appropriate  error code otherwise.
+ */
+eBTRMgrSOGstRet BTMgr_SO_GstGetDelay (tBTRMgrSoGstHdl hBTRMgrSoGstHdl, unsigned int * pui16Delay, unsigned int * pui16MsInBuffer);
+/**
+ * @brief This API Sets the delay of current stream events.
+ *
+ * Checks for the current state, if it is in paused state, playing state is set.
+ *
+ * @param[in]  hBTRMgrSoGstHdl      Handle to the stream in interface.
+ * @param[in]  delay_comp_ms            Input delay.
+ *
+ * @return Returns the status of the operation.
+ * @retval eBTRMgrSOGstSuccess  on success, appropriate  error code otherwise.
+ */
+eBTRMgrSOGstRet BTMgr_SO_GstSetDelay (tBTRMgrSoGstHdl hBTRMgrSoGstHdl, unsigned int delay_comp_ms);
+/**
+ * @brief This API converts the delay as given by a device to the delay needed in the gstreamer pipeline
+ *
+ *
+ * @param[in]  btDeviceDelay      Delay as given by the device in 1/10ms.
+ * @param[in]  delayRet           Delay to be set on gstreamer queue element.
+ *
+ * @return Returns the status of the operation.
+ * @retval eBTRMgrSOGstSuccess  on success, appropriate  error code otherwise.
+ */
+eBTRMgrSOGstRet BTRMgr_SO_GstCalculateDelayNeeded (tBTRMgrSoGstHdl hBTRMgrSoGstHdl, unsigned int   btDeviceDelay, unsigned int   *delayRet);
+
 /**
  * @brief This API Sets the Mute of current operation and listens to the events.
  *

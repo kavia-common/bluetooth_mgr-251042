@@ -19,6 +19,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+
 #include "btmgr.h"
 #include "btrMgr_logger.h"
 #include "btmgr_iarm_interface.h"
@@ -1129,6 +1130,74 @@ btrMgr_SetDeviceVolumeMute (
 }
 
 static IARM_Result_t
+btrMgr_SetDeviceDelay (
+    void*   arg
+) {
+    IARM_Result_t   retCode = IARM_RESULT_SUCCESS;
+    BTRMGR_Result_t  rc = BTRMGR_RESULT_SUCCESS;
+    BTRMGR_IARMDeviceDelay_t *pdevdelay = (BTRMGR_IARMDeviceDelay_t*)arg;
+
+    BTRMGRLOG_TRACE ("Entering\n");
+
+    if (!gIsBTRMGR_Internal_Inited) {
+	retCode = IARM_RESULT_INVALID_STATE;
+	BTRMGRLOG_ERROR ("BTRMgr is not Inited\n");
+	return retCode;
+    }
+
+    if (!pdevdelay) {
+	retCode = IARM_RESULT_INVALID_PARAM;
+	BTRMGRLOG_ERROR ("Failed; RetCode = %d\n", retCode);
+	return retCode;
+    }
+
+    rc = BTRMGR_SetDeviceDelay(pdevdelay->m_adapterIndex, pdevdelay->m_deviceHandle, pdevdelay->m_deviceOpType , pdevdelay->m_delay);
+    if (BTRMGR_RESULT_SUCCESS == rc) {
+	BTRMGRLOG_TRACE ("Success\n");
+    }
+    else {
+	retCode = IARM_RESULT_IPCCORE_FAIL; /* We do not have other IARM Error code to describe this. */
+	BTRMGRLOG_ERROR ("Failed; RetCode = %d\n", rc);
+    }
+
+    return retCode;
+}
+
+static IARM_Result_t
+btrMgr_GetDeviceDelay (
+    void*   arg
+) {
+    IARM_Result_t   retCode = IARM_RESULT_SUCCESS;
+    BTRMGR_Result_t  rc = BTRMGR_RESULT_SUCCESS;
+    BTRMGR_IARMDeviceDelay_t *pdevdelay = (BTRMGR_IARMDeviceDelay_t*)arg;
+
+    BTRMGRLOG_INFO ("Entering\n");
+
+    if (!gIsBTRMGR_Internal_Inited) {
+        retCode = IARM_RESULT_INVALID_STATE;
+        BTRMGRLOG_ERROR ("BTRMgr is not Inited\n");
+        return retCode;
+    }
+
+    if (!pdevdelay) {
+        retCode = IARM_RESULT_INVALID_PARAM;
+        BTRMGRLOG_ERROR ("Failed; RetCode = %d\n", retCode);
+        return retCode;
+    }
+
+    rc = BTRMGR_GetDeviceDelay(pdevdelay->m_adapterIndex, pdevdelay->m_deviceHandle, pdevdelay->m_deviceOpType , &pdevdelay->m_delay, &pdevdelay->m_msinqueue);
+    if (BTRMGR_RESULT_SUCCESS == rc) {
+        BTRMGRLOG_INFO ("Success\n");
+    }
+    else {
+        retCode = IARM_RESULT_IPCCORE_FAIL; /* We do not have other IARM Error code to describe this. */
+        BTRMGRLOG_ERROR ("Failed; RetCode = %d\n", rc);
+    }
+
+    return retCode;
+}
+
+static IARM_Result_t
 btrMgr_GetMediaTrackInfo (
     void*   arg
 ) {
@@ -1902,6 +1971,8 @@ BTRMgr_BeginIARMMode (
         IARM_Bus_RegisterCall(BTRMGR_IARM_METHOD_MEDIA_CONTROL, btrMgr_MediaControl);
         IARM_Bus_RegisterCall(BTRMGR_IARM_METHOD_SET_DEVICE_VOLUME_MUTE_INFO, btrMgr_SetDeviceVolumeMute);
         IARM_Bus_RegisterCall(BTRMGR_IARM_METHOD_GET_DEVICE_VOLUME_MUTE_INFO, btrMgr_GetDeviceVolumeMute);
+        IARM_Bus_RegisterCall(BTRMGR_IARM_METHOD_SET_DEVICE_DELAY_INFO, btrMgr_SetDeviceDelay);
+        IARM_Bus_RegisterCall(BTRMGR_IARM_METHOD_GET_DEVICE_DELAY_INFO, btrMgr_GetDeviceDelay);
         IARM_Bus_RegisterCall(BTRMGR_IARM_METHOD_GET_MEDIA_TRACK_INFO, btrMgr_GetMediaTrackInfo);
         IARM_Bus_RegisterCall(BTRMGR_IARM_METHOD_GET_MEDIA_ELEMENT_TRACK_INFO, btrMgr_GetMediaElementTrackInfo);
         IARM_Bus_RegisterCall(BTRMGR_IARM_METHOD_GET_MEDIA_CURRENT_POSITION, btrMgr_GetMediaCurrentPosition);

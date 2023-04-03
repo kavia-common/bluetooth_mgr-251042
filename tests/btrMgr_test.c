@@ -143,8 +143,10 @@ static void printOptions (void)
 #ifndef LE_MODE
     printf ("54. (RFC)Set GamePad - Enabled/Disabled\n");
     printf ("55. Set GamePad - Enabled/Disabled\n");
+    printf ("56. Set Device Media Delay\n");
+    printf ("57. Get Device Media Delay\n");
 #endif
-    printf ("56. Quit\n");
+    printf ("58. Quit\n");
     printf ("\n\n");
     printf ("Please enter the option that you want to test\t");
 
@@ -1862,8 +1864,69 @@ int main(int argc, char *argv[])
                     }
                 }
                 break;
-#endif
             case 56:
+                {
+                    unsigned int ui16delay = 0;
+                    int delay = 0;
+                    int ch;
+                    BTRMGR_DeviceOperationType_t Type = BTRMGR_DEVICE_OP_TYPE_AUDIO_OUTPUT;
+                    handle = 0;
+                    printf ("Please Enter the device Handle number of the device\t: ");
+                    handle = getDeviceSelection();
+                    printf ("Enter Type of device to set delay for : [0 - AUDIO_OUTPUT | 1 - AUDIO_INPUT | 2 - LE | 3 - HID | 4 - UNKNOWN]\n");
+                    ch = getDeviceSelection();
+                    if (0 == ch)
+                        Type = BTRMGR_DEVICE_OP_TYPE_AUDIO_OUTPUT;
+                    else if (1 == ch)
+                        Type = BTRMGR_DEVICE_OP_TYPE_AUDIO_INPUT;
+                    else if (2 == ch)
+                        Type = BTRMGR_DEVICE_OP_TYPE_LE;
+                    else if (3 == ch)
+                        Type = BTRMGR_DEVICE_OP_TYPE_HID;
+
+                    printf("\nEnter the Delay value [0 - 500] \t: ");
+                    delay = getDeviceSelection();
+                    ui16delay = delay;
+                    rc = BTRMGR_SetDeviceDelay (0, handle, Type, ui16delay);
+
+                    if (BTRMGR_RESULT_SUCCESS != rc)
+                        printf ("failed\n");
+                    else
+                        printf ("\n---delay set success--- \n");
+                }
+                 break;
+            case 57:
+                {
+                    unsigned int ui16delay = 0;
+                    unsigned int ui16msinqueue = 0;
+                    int ch = 0;
+                    BTRMGR_DeviceOperationType_t Type = BTRMGR_DEVICE_OP_TYPE_AUDIO_OUTPUT;
+                    handle = 0;
+                    printf ("Please Enter the device Handle number of the device\t: ");
+                    handle = getDeviceSelection();
+                    printf ("Enter Type of device to get delay for : [0 - AUDIO_OUTPUT | 1 - AUDIO_INPUT | 2 - LE | 3 - HID | 4 - UNKNOWN]\n");
+                    ch = getDeviceSelection();
+                    if (0 == ch)
+                        Type = BTRMGR_DEVICE_OP_TYPE_AUDIO_OUTPUT;
+                    else if (1 == ch)
+                        Type = BTRMGR_DEVICE_OP_TYPE_AUDIO_INPUT;
+                    else if (2 == ch)
+                        Type = BTRMGR_DEVICE_OP_TYPE_LE;
+                    else if (3 == ch)
+                        Type = BTRMGR_DEVICE_OP_TYPE_HID;
+
+                    rc = BTRMGR_GetDeviceDelay (0, handle, Type, &ui16delay, &ui16msinqueue);
+
+                    if (BTRMGR_RESULT_SUCCESS != rc)
+                        printf ("failed\n");
+                    else
+                        printf ("\n---Device volume Info--- \n"
+                                "\n current delay : %d \n"
+                                "\n current data in queue  : %d \n\n", ui16delay , ui16msinqueue);
+                }
+                 break;
+#endif
+            case 58:
                 loop = 0;
                 break;
             default:

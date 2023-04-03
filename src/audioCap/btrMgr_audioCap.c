@@ -73,6 +73,8 @@ int b_rdk_logger_enabled = 0;
 #define IARM_BUS_BTRMGR_NAME        "BTRMgrBus" 
 #endif
 
+#define COMMAND_STRING_SIZE 128
+
 #if defined(BUILD_SKY)
 #define TV_CUSTOM_DELAY_COMP 1
 #endif
@@ -1207,8 +1209,8 @@ BTRMgr_AC_Start (
         pstBtrMgrRmfAcSettings->cbStatusParm        = pstBtrMgrAcHdl;
         pstBtrMgrRmfAcSettings->fifoSize            = 8 * apstBtrMgrAcOutASettings->i32BtrMgrOutBufMaxSize;
         pstBtrMgrRmfAcSettings->threshold           = apstBtrMgrAcOutASettings->i32BtrMgrOutBufMaxSize;
+        #if defined(TV_CUSTOM_DELAY_COMP)
 
-  #if defined(TV_CUSTOM_DELAY_COMP)
         //TODO: Work on a intelligent way to arrive at this value. This is not good enough
         if (pstBtrMgrAcHdl->pstBtrMgrAcmSettings->threshold > 4096) {
             pstBtrMgrAcHdl->pstBtrMgrAcmSettings->delay_compensation_ms = 260;
@@ -1220,48 +1222,6 @@ BTRMgr_AC_Start (
             pstBtrMgrAcHdl->pstBtrMgrAcmSettings->delay_compensation_ms = 240;
         }
 
-        if ((apstBtrMgrAcOutASettings->ui32BtrMgrDevDelay != 0) && (apstBtrMgrAcOutASettings->ui32BtrMgrDevDelay != 0xFFFFu)) {
-            // There is no ideal BT device capable of rendering instantaneously, as the external device is
-            // specifying delay, deduct from aggregate values of trials of device which donot specify any delay param
-            pstBtrMgrAcHdl->pstBtrMgrAcmSettings->delay_compensation_ms -= 100;
-            // As the external device is specifying delay, add it to total Compensation
-            // Device delay is in 1/10 of millisecond
-            pstBtrMgrAcHdl->pstBtrMgrAcmSettings->delay_compensation_ms += apstBtrMgrAcOutASettings->ui32BtrMgrDevDelay/10;
-            // AVDTP 1.3 - 5.5 Delay Reporting
-            // The delay reporting feature enables synchronization of audio and video playback by
-            // reporting of SNK delay values caused by buffering, decoding and rendering
-
-            if  (apstBtrMgrAcOutASettings->ui32BtrMgrDevDelay >= 1500) {
-                pstBtrMgrAcHdl->pstBtrMgrAcmSettings->delay_compensation_ms  -= 50;
-            }
-            else if  (apstBtrMgrAcOutASettings->ui32BtrMgrDevDelay >= 1400) {
-                pstBtrMgrAcHdl->pstBtrMgrAcmSettings->delay_compensation_ms  -= 40;
-            }
-            else if  (apstBtrMgrAcOutASettings->ui32BtrMgrDevDelay >= 1200) {
-                pstBtrMgrAcHdl->pstBtrMgrAcmSettings->delay_compensation_ms  -= 20;
-            }
-            else if  (apstBtrMgrAcOutASettings->ui32BtrMgrDevDelay >= 1000) {
-                pstBtrMgrAcHdl->pstBtrMgrAcmSettings->delay_compensation_ms  -= 0;
-            }
-            else if  (apstBtrMgrAcOutASettings->ui32BtrMgrDevDelay >= 800) {
-                pstBtrMgrAcHdl->pstBtrMgrAcmSettings->delay_compensation_ms  += 20;
-            }
-            else if  (apstBtrMgrAcOutASettings->ui32BtrMgrDevDelay > 600) {
-                pstBtrMgrAcHdl->pstBtrMgrAcmSettings->delay_compensation_ms  += 30;
-            }
-            else if  (apstBtrMgrAcOutASettings->ui32BtrMgrDevDelay > 400) {
-                pstBtrMgrAcHdl->pstBtrMgrAcmSettings->delay_compensation_ms  += 40;
-            }
-            else if  (apstBtrMgrAcOutASettings->ui32BtrMgrDevDelay > 200) {
-                pstBtrMgrAcHdl->pstBtrMgrAcmSettings->delay_compensation_ms  += 60;
-            }
-            else if  (apstBtrMgrAcOutASettings->ui32BtrMgrDevDelay > 100) {
-                pstBtrMgrAcHdl->pstBtrMgrAcmSettings->delay_compensation_ms  += 80;
-            }
-            else if  (apstBtrMgrAcOutASettings->ui32BtrMgrDevDelay > 50) {
-                pstBtrMgrAcHdl->pstBtrMgrAcmSettings->delay_compensation_ms  += 100;
-            }
-        }
   #else
         //TODO: Work on a intelligent way to arrive at this value. This is not good enough
         if (pstBtrMgrRmfAcSettings->threshold > 4096) {
@@ -1274,21 +1234,21 @@ BTRMgr_AC_Start (
             pstBtrMgrRmfAcSettings->delayCompensation_ms = 360;
         }
 
-        if ((apstBtrMgrAcOutASettings->ui32BtrMgrDevDelay != 0) && (apstBtrMgrAcOutASettings->ui32BtrMgrDevDelay != 0xFFFFu)) {
-            // There is no ideal BT device capable of rendering instantaneously, as the external device is
-            // specifying delay, deduct from aggregate values of trials of device which donot specify any delay param
-            pstBtrMgrRmfAcSettings->delayCompensation_ms -= 120;
-            // As the external device is specifying delay, add it to total Compensation
-            // Device delay is in 1/10 of millisecond
-            pstBtrMgrRmfAcSettings->delayCompensation_ms += apstBtrMgrAcOutASettings->ui32BtrMgrDevDelay/10;
-            // AVDTP 1.3 - 5.5 Delay Reporting
-            // The delay reporting feature enables synchronization of audio and video playback by
-            // reporting of SNK delay values caused by buffering, decoding and rendering
-        }
-  #endif
+    #endif
         //TODO: Bad hack above, need to modify before taking it to stable2
 
+        
 
+        #if defined(TV_CUSTOM_DELAY_COMP)
+            //start stream with added delay of 350 so that amlogic devices with a greater max delay can handle devices with
+            //up to 500ms of delay
+            pstBtrMgrRmfAcSettings->delayCompensation_ms += 350;
+        #else
+            //start stream with added delay of 240 ms (240 + 260 == 500) 500 is max delay for broadcom and realtek
+            pstBtrMgrRmfAcSettings->delayCompensation_ms += 240;
+        #endif
+        
+        BTRMGRLOG_INFO("Starting audio capture with delay compensation @ %d\n", pstBtrMgrRmfAcSettings->delayCompensation_ms);
         if ((leBtrMgrRmfAcRet = RMF_AudioCapture_Start(pstBtrMgrAcHdl->hBTRMgrRmfAcHdl, 
                                                        pstBtrMgrRmfAcSettings)) != RMF_SUCCESS) {
             BTRMGRLOG_ERROR("Return Status = %d\n", leBtrMgrRmfAcRet);
@@ -1312,8 +1272,8 @@ BTRMgr_AC_Start (
 
         pstBtrMgrAcHdl->pstBtrMgrAcmSettings->fifo_size = 8 * apstBtrMgrAcOutASettings->i32BtrMgrOutBufMaxSize;
         pstBtrMgrAcHdl->pstBtrMgrAcmSettings->threshold = apstBtrMgrAcOutASettings->i32BtrMgrOutBufMaxSize;
-
-  #if defined(TV_CUSTOM_DELAY_COMP)
+        #if defined(TV_CUSTOM_DELAY_COMP)
+  
         //TODO: Work on a intelligent way to arrive at this value. This is not good enough
         if (pstBtrMgrAcHdl->pstBtrMgrAcmSettings->threshold > 4096) {
             pstBtrMgrAcHdl->pstBtrMgrAcmSettings->delay_compensation_ms = 260;
@@ -1325,48 +1285,6 @@ BTRMgr_AC_Start (
             pstBtrMgrAcHdl->pstBtrMgrAcmSettings->delay_compensation_ms = 240;
         }
 
-        if ((apstBtrMgrAcOutASettings->ui32BtrMgrDevDelay != 0) && (apstBtrMgrAcOutASettings->ui32BtrMgrDevDelay != 0xFFFFu)) {
-            // There is no ideal BT device capable of rendering instantaneously, as the external device is
-            // specifying delay, deduct from aggregate values of trials of device which donot specify any delay param
-            pstBtrMgrAcHdl->pstBtrMgrAcmSettings->delay_compensation_ms -= 100;
-            // As the external device is specifying delay, add it to total Compensation
-            // Device delay is in 1/10 of millisecond
-            pstBtrMgrAcHdl->pstBtrMgrAcmSettings->delay_compensation_ms += apstBtrMgrAcOutASettings->ui32BtrMgrDevDelay/10;
-            // AVDTP 1.3 - 5.5 Delay Reporting
-            // The delay reporting feature enables synchronization of audio and video playback by
-            // reporting of SNK delay values caused by buffering, decoding and rendering
-
-            if  (apstBtrMgrAcOutASettings->ui32BtrMgrDevDelay >= 1500) {
-                pstBtrMgrAcHdl->pstBtrMgrAcmSettings->delay_compensation_ms  -= 50;
-            }
-	    else if  (apstBtrMgrAcOutASettings->ui32BtrMgrDevDelay >= 1400) {
-                pstBtrMgrAcHdl->pstBtrMgrAcmSettings->delay_compensation_ms  -= 40;
-            }
-            else if  (apstBtrMgrAcOutASettings->ui32BtrMgrDevDelay >= 1200) {
-                pstBtrMgrAcHdl->pstBtrMgrAcmSettings->delay_compensation_ms  -= 20;
-            }
-            else if  (apstBtrMgrAcOutASettings->ui32BtrMgrDevDelay >= 1000) {
-                pstBtrMgrAcHdl->pstBtrMgrAcmSettings->delay_compensation_ms  -= 0;
-            }
-            else if  (apstBtrMgrAcOutASettings->ui32BtrMgrDevDelay >= 800) {
-                pstBtrMgrAcHdl->pstBtrMgrAcmSettings->delay_compensation_ms  += 20;
-            }
-            else if  (apstBtrMgrAcOutASettings->ui32BtrMgrDevDelay > 600) {
-                pstBtrMgrAcHdl->pstBtrMgrAcmSettings->delay_compensation_ms  += 30;
-            }
-            else if  (apstBtrMgrAcOutASettings->ui32BtrMgrDevDelay > 400) {
-                pstBtrMgrAcHdl->pstBtrMgrAcmSettings->delay_compensation_ms  += 40;
-            }
-            else if  (apstBtrMgrAcOutASettings->ui32BtrMgrDevDelay > 200) {
-                pstBtrMgrAcHdl->pstBtrMgrAcmSettings->delay_compensation_ms  += 60;
-            }
-            else if  (apstBtrMgrAcOutASettings->ui32BtrMgrDevDelay > 100) {
-                pstBtrMgrAcHdl->pstBtrMgrAcmSettings->delay_compensation_ms  += 80;
-            }
-            else if  (apstBtrMgrAcOutASettings->ui32BtrMgrDevDelay > 50) {
-                pstBtrMgrAcHdl->pstBtrMgrAcmSettings->delay_compensation_ms  += 100;
-            }
-        }
   #else
         //TODO: Work on a intelligent way to arrive at this value. This is not good enough
         if (pstBtrMgrAcHdl->pstBtrMgrAcmSettings->threshold > 4096) {
@@ -1379,20 +1297,18 @@ BTRMgr_AC_Start (
             pstBtrMgrAcHdl->pstBtrMgrAcmSettings->delay_compensation_ms = 200;
         }
 
-        if ((apstBtrMgrAcOutASettings->ui32BtrMgrDevDelay != 0) && (apstBtrMgrAcOutASettings->ui32BtrMgrDevDelay != 0xFFFFu)) {
-            // There is no ideal BT device capable of rendering instantaneously, as the external device is
-            // specifying delay, deduct from aggregate values of trials of device which donot specify any delay param
-            pstBtrMgrAcHdl->pstBtrMgrAcmSettings->delay_compensation_ms -= 120;
-            // As the external device is specifying delay, add it to total Compensation
-            // Device delay is in 1/10 of millisecond
-            pstBtrMgrAcHdl->pstBtrMgrAcmSettings->delay_compensation_ms += apstBtrMgrAcOutASettings->ui32BtrMgrDevDelay/10;
-            // AVDTP 1.3 - 5.5 Delay Reporting
-            // The delay reporting feature enables synchronization of audio and video playback by
-            // reporting of SNK delay values caused by buffering, decoding and rendering
-        }
-  #endif
-        //TODO: Bad hack above, need to modify before taking it to stable2
 
+    #endif
+        //TODO: Bad hack above, need to modify before taking it to stable2
+        #if defined(TV_CUSTOM_DELAY_COMP)
+            //start stream with added delay of 350 so that amlogic devices with a greater max delay can handle devices with
+            //up to 500ms of delay
+            pstBtrMgrAcHdl->pstBtrMgrAcmSettings->delay_compensation_ms += 350;
+        #else
+            //start stream with added delay of 240 ms (240 + 260 == 500) 500 is max delay for broadcom and realtek
+            pstBtrMgrAcHdl->pstBtrMgrAcmSettings->delay_compensation_ms += 240;
+        #endif
+        BTRMGRLOG_INFO("Starting audio capture with delay compensation @ %d\n", pstBtrMgrAcHdl->pstBtrMgrAcmSettings->delay_compensation_ms);
         MEMCPY_S(&lstBtrMgrIarmAcmArgs.details.arg_audio_properties,sizeof(lstBtrMgrIarmAcmArgs.details.arg_audio_properties),pstBtrMgrAcHdl->pstBtrMgrAcmSettings, sizeof(audio_properties_ifce_t));
 
         if ((leBtrMgIarmAcmRet = IARM_Bus_Call (IARMBUS_AUDIOCAPTUREMGR_NAME,
@@ -1488,11 +1404,9 @@ BTRMgr_AC_Start (
         else
             pstBtrMgrRmfAcSettings->delayCompensation_ms = 360;
         //TODO: Bad hack above, need to modify before taking it to stable2
-
         BTRMGRLOG_WARN ("Current Fifosize = %d\n", pstBtrMgrRmfAcSettings->fifoSize);
         BTRMGRLOG_WARN ("Current Threshold= %d\n", pstBtrMgrRmfAcSettings->threshold);
         BTRMGRLOG_WARN ("Current DelayComp= %d\n", pstBtrMgrRmfAcSettings->delayCompensation_ms);
-
         if ((leBtrMgrRmfAcRet = RMF_AudioCapture_Start(pstBtrMgrAcHdl->hBTRMgrRmfAcHdl, 
                                                        pstBtrMgrRmfAcSettings)) != RMF_SUCCESS) {
             BTRMGRLOG_ERROR("Return Status = %d\n", leBtrMgrRmfAcRet);

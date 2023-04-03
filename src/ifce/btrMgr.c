@@ -28,7 +28,6 @@
 #include <string.h>
 #include <glib.h>
 #include <ctype.h>
-
 #include "btrCore.h"
 
 #include "btmgr.h"
@@ -332,6 +331,7 @@ static eBTRMgrRet btrMgr_StopCastingAudio (void);
 static eBTRMgrRet btrMgr_SwitchCastingAudio_AC (BTRMGR_StreamOut_Type_t aenCurrentSoType);
 static eBTRMgrRet btrMgr_StartReceivingAudio (int inFileFd, int inMTUSize, unsigned int inDevDelay, eBTRCoreDevMediaType aenBtrCoreDevInMType, void* apstBtrCoreDevInMCodecInfo);
 static eBTRMgrRet btrMgr_StopReceivingAudio (void);
+static eBTRMgrRet btrMgr_UpdateDynamicDelay(unsigned short newDelay);
 #endif
 static eBTRMgrRet btrMgr_ConnectToDevice (unsigned char aui8AdapterIdx, BTRMgrDeviceHandle ahBTRMgrDevHdl, BTRMGR_DeviceOperationType_t connectAs, unsigned int aui32ConnectRetryIdx, unsigned int aui32ConfirmIdx);
 #ifndef LE_MODE
@@ -1749,7 +1749,7 @@ btrMgr_StartCastingAudio (
 
     lstBtrMgrSoOutASettings.i32BtrMgrDevFd      = outFileFd;
     lstBtrMgrSoOutASettings.i32BtrMgrDevMtu     = outMTUSize;
-
+    lstBtrMgrSoOutASettings.ui32BtrMgrDevDelay  = outDevDelay;
 
     if ((lenBtrMgrRet = BTRMgr_SO_GetEstimatedInABufSize(gstBTRMgrStreamingInfo.hBTRMgrSoHdl, &lstBtrMgrSoInASettings, &lstBtrMgrSoOutASettings)) != eBTRMgrSuccess) {
         BTRMGRLOG_ERROR ("BTRMgr_SO_GetEstimatedInABufSize FAILED\n");
@@ -2114,6 +2114,24 @@ btrMgr_StopReceivingAudio (
 
     return lenBtrMgrRet;
 }
+
+static eBTRMgrRet btrMgr_UpdateDynamicDelay(unsigned short newDelay)
+{
+    if (gstBTRMgrStreamingInfo.hBTRMgrSoHdl == NULL)
+    {
+        BTRMGRLOG_ERROR("Stream not started, not updating delay\n");
+        return eBTRMgrFailInArg;
+    }
+    BTRMGRLOG_INFO("Attempting to update delay value to %d\n", newDelay);
+    if(BTRMgr_SO_UpdateDelayDynamically (gstBTRMgrStreamingInfo.hBTRMgrSoHdl, newDelay)!= eBTRMgrSuccess)
+    {
+        BTRMGRLOG_ERROR("Could not change delay\n");
+        return eBTRMgrFailure;
+    }
+    BTRMGRLOG_INFO("Delay changed successfully\n");
+    return eBTRMgrSuccess;
+}
+
 #endif
 
 
@@ -6099,6 +6117,104 @@ BTRMGR_SetDeviceVolumeMute (
 }
 
 BTRMGR_Result_t
+BTRMGR_GetDeviceDelay (
+    unsigned char                aui8AdapterIdx,
+    BTRMgrDeviceHandle           ahBTRMgrDevHdl,
+    BTRMGR_DeviceOperationType_t deviceOpType,
+    unsigned int*                    pui16Delay,
+    unsigned int*                    pui16MsInBuffer
+) {
+    BTRMGR_Result_t       lenBtrMgrResult       = BTRMGR_RESULT_SUCCESS;
+    eBTRMgrRet            lenBtrMgrRet          = eBTRMgrSuccess;
+    enBTRCoreRet          lenBtrCoreRet         = enBTRCoreSuccess;
+    enBTRCoreDeviceType   lenBtrCoreDevTy       = enBTRCoreUnknown;
+    enBTRCoreDeviceClass  lenBtrCoreDevCl       = enBTRCore_DC_Unknown;
+    unsigned int          lui16CurDelay         = 0;
+    unsigned int          lui16CurMsInBuffer    = 0;
+
+    if (!ghBTRCoreHdl) {
+        BTRMGRLOG_ERROR ("BTRCore is not Inited\n");
+        return BTRMGR_RESULT_INIT_FAILED;
+    }
+
+    if (aui8AdapterIdx > btrMgr_GetAdapterCnt()) {
+        BTRMGRLOG_ERROR ("Input is invalid\n");
+        return BTRMGR_RESULT_INVALID_INPUT;
+    }
+
+    if (!btrMgr_IsDevConnected(ahBTRMgrDevHdl) || (gstBTRMgrStreamingInfo.hBTRMgrSoHdl == NULL)) {
+       BTRMGRLOG_ERROR ("Device Handle(%lld) not connected/streaming\n", ahBTRMgrDevHdl);
+       return BTRMGR_RESULT_INVALID_INPUT;
+    }
+
+    // Currently implemented for audio out only
+    if (deviceOpType != BTRMGR_DEVICE_OP_TYPE_AUDIO_OUTPUT) {
+       BTRMGRLOG_ERROR ("Device Handle(%lld) not audio out\n", ahBTRMgrDevHdl);
+       return BTRMGR_RESULT_INVALID_INPUT;
+    }
+
+    lenBtrCoreRet = BTRCore_GetDeviceTypeClass(ghBTRCoreHdl, ahBTRMgrDevHdl, &lenBtrCoreDevTy, &lenBtrCoreDevCl);
+    BTRMGRLOG_INFO ("Status = %d\t Device Type = %d\t Device Class = %x\n", lenBtrCoreRet, lenBtrCoreDevTy, lenBtrCoreDevCl);
+
+    if ((lenBtrMgrRet = BTRMgr_SO_GetDelay(gstBTRMgrStreamingInfo.hBTRMgrSoHdl, &lui16CurDelay, &lui16CurMsInBuffer)) != eBTRMgrSuccess) {
+       BTRMGRLOG_ERROR ("Device Handle(%lld) audio out delay get fail\n", ahBTRMgrDevHdl);
+       lenBtrMgrResult = BTRMGR_RESULT_GENERIC_FAILURE;
+    }
+
+    if (lenBtrMgrRet == eBTRMgrSuccess)  {
+        *pui16Delay = lui16CurDelay;
+        *pui16MsInBuffer   = lui16CurMsInBuffer;
+    }
+
+    return lenBtrMgrResult;
+}
+
+
+BTRMGR_Result_t
+BTRMGR_SetDeviceDelay (
+    unsigned char                aui8AdapterIdx,
+    BTRMgrDeviceHandle           ahBTRMgrDevHdl,
+    BTRMGR_DeviceOperationType_t deviceOpType,
+    unsigned int                     ui16Delay
+) {
+    BTRMGR_Result_t             lenBtrMgrResult     = BTRMGR_RESULT_SUCCESS;
+    enBTRCoreRet                lenBtrCoreRet       = enBTRCoreSuccess;
+    enBTRCoreDeviceType         lenBtrCoreDevTy     = enBTRCoreUnknown;
+    enBTRCoreDeviceClass        lenBtrCoreDevCl     = enBTRCore_DC_Unknown;
+    BTRMGR_EventMessage_t       lstEventMessage;
+
+
+    MEMSET_S(&lstEventMessage, sizeof(lstEventMessage), 0, sizeof(lstEventMessage));
+    if (!ghBTRCoreHdl) {
+        BTRMGRLOG_ERROR ("BTRCore is not Inited\n");
+        return BTRMGR_RESULT_INIT_FAILED;
+    }
+
+    if (aui8AdapterIdx > btrMgr_GetAdapterCnt()) {
+        BTRMGRLOG_ERROR ("Input is invalid\n");
+        return BTRMGR_RESULT_INVALID_INPUT;
+    }
+
+    if (!btrMgr_IsDevConnected(ahBTRMgrDevHdl) || (gstBTRMgrStreamingInfo.hBTRMgrSoHdl == NULL)) {
+        BTRMGRLOG_ERROR ("Device Handle(%lld) not connected/streaming\n", ahBTRMgrDevHdl);
+        return BTRMGR_RESULT_INVALID_INPUT;
+    }
+
+    // Currently implemented for audio out only
+    if (deviceOpType != BTRMGR_DEVICE_OP_TYPE_AUDIO_OUTPUT) {
+        BTRMGRLOG_ERROR ("Device Handle(%lld) not audio out\n", ahBTRMgrDevHdl);
+        return BTRMGR_RESULT_INVALID_INPUT;
+    }
+
+    lenBtrCoreRet = BTRCore_GetDeviceTypeClass(ghBTRCoreHdl, ahBTRMgrDevHdl, &lenBtrCoreDevTy, &lenBtrCoreDevCl);
+    BTRMGRLOG_TRACE ("Status = %d\t Device Type = %d\t Device Class = %x\n", lenBtrCoreRet, lenBtrCoreDevTy, lenBtrCoreDevCl);
+
+    BTRMgr_SO_SetDelay(gstBTRMgrStreamingInfo.hBTRMgrSoHdl, ui16Delay);
+    return lenBtrMgrResult;
+}
+
+
+BTRMGR_Result_t
 BTRMGR_GetMediaTrackInfo (
     unsigned char                aui8AdapterIdx,
     BTRMgrDeviceHandle           ahBTRMgrDevHdl,
@@ -8611,7 +8727,11 @@ btrMgr_MediaStatusCb (
                 lstEventMessage.m_mediaInfo.m_mediaPlayerVolume = mediaStatus->m_mediaPlayerVolume;
             }
             break;
-
+        case eBTRCoreMediaPlyrDelay:
+            lstEventMessage.m_eventType = BTRMGR_EVENT_MEDIA_PLAYER_DELAY;
+            lstEventMessage.m_mediaInfo.m_mediaPlayerDelay = mediaStatus->m_mediaPlayerDelay;
+            btrMgr_UpdateDynamicDelay(mediaStatus->m_mediaPlayerDelay);
+            break;
         case eBTRCoreMediaElementInScope:
             switch (mediaStatus->m_mediaElementInfo.eAVMedElementType) {
             case enBTRCoreMedETypeAlbum:

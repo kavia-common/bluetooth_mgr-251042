@@ -65,6 +65,9 @@
 #define BTMGR_TIMEOUT_SEND_EMPTY_BUFFERS 100
 
 
+#if defined(BUILD_SKY)
+#define TV_CUSTOM_DELAY_COMP 1
+#endif
 /* Local Types & Typedefs */
 typedef struct _stBTRMgrSOGst {
     void*        pPipeline;
@@ -76,6 +79,7 @@ typedef struct _stBTRMgrSOGst {
     void*        pAECapsFilter;
     void*        pRtpAudioPay;
     void*        pVolume;
+    void*        pDelay;
 
 #if !(ENABLE_MAIN_LOOP_CONTEXT)
     void*        pContext;
@@ -179,6 +183,7 @@ btrMgr_SO_g_main_loop_Task (
 #if !(ENABLE_MAIN_LOOP_CONTEXT)
     GstElement*     appsrc      = NULL;
     GstElement*     volume      = NULL;
+    GstElement*     delayqueue  = NULL;
     GstElement*     audconvert  = NULL;
     GstElement*     audresample = NULL;
     GstElement*     audenc      = NULL;
@@ -211,6 +216,7 @@ btrMgr_SO_g_main_loop_Task (
     /* Create elements */
     appsrc      = gst_element_factory_make ("appsrc", "btmgr-so-appsrc");
     volume      = gst_element_factory_make ("volume", "btmgr-so-volume");
+    delayqueue  = gst_element_factory_make ("queue",  "btmgr_so_delay");
 #if defined(DISABLE_AUDIO_ENCODING)
     audconvert  = gst_element_factory_make ("queue", "btmgr-so-aconv");
     audresample = gst_element_factory_make ("queue", "btmgr-so-aresample");
@@ -233,7 +239,7 @@ btrMgr_SO_g_main_loop_Task (
 
     loop =  pstBtrMgrSoGst->pLoop;
 
-    if (!appsrc || !volume || !audenc || !aecapsfilter || !rtpaudpay || !fdsink || !loop || !pipeline) {
+    if (!appsrc || !volume || !audenc || !aecapsfilter || !rtpaudpay || !fdsink || !loop || !pipeline || !delayqueue) {
         BTRMGRLOG_ERROR ("Gstreamer plugin missing for streamOut\n");
         return NULL;
     }
@@ -241,12 +247,14 @@ btrMgr_SO_g_main_loop_Task (
     pstBtrMgrSoGst->pPipeline       = (void*)pipeline;
     pstBtrMgrSoGst->pSrc            = (void*)appsrc;
     pstBtrMgrSoGst->pVolume         = (void*)volume;
+    pstBtrMgrSoGst->pDelay           = (void*)delayqueue;
     pstBtrMgrSoGst->pSink           = (void*)fdsink;
     pstBtrMgrSoGst->pAudioConv      = (void*)audconvert;
     pstBtrMgrSoGst->pAudioResample  = (void*)audresample;
     pstBtrMgrSoGst->pAudioEnc       = (void*)audenc;
     pstBtrMgrSoGst->pAECapsFilter   = (void*)aecapsfilter;
     pstBtrMgrSoGst->pRtpAudioPay    = (void*)rtpaudpay;
+
     pstBtrMgrSoGst->gstClkTStamp    = 0;
     pstBtrMgrSoGst->inBufOffset     = 0;
     pstBtrMgrSoGst->bIsInputPaused  = FALSE;
@@ -262,8 +270,8 @@ btrMgr_SO_g_main_loop_Task (
     g_object_unref(bus);
 
     /* setup */
-    gst_bin_add_many (GST_BIN (pipeline), appsrc, volume, audenc, aecapsfilter, rtpaudpay, fdsink, NULL);
-    gst_element_link_many (appsrc, volume, audenc, aecapsfilter, rtpaudpay, fdsink, NULL);
+    gst_bin_add_many (GST_BIN (pipeline), appsrc, volume, delayqueue, audenc, aecapsfilter, rtpaudpay, fdsink, NULL);
+    gst_element_link_many (appsrc, volume, delayqueue, audenc, aecapsfilter, rtpaudpay, fdsink, NULL);
 
     g_signal_connect (appsrc, "need-data", G_CALLBACK(btrMgr_SO_NeedDataCb), pstBtrMgrSoGst);
     g_signal_connect (appsrc, "enough-data", G_CALLBACK(btrMgr_SO_EnoughDataCb), pstBtrMgrSoGst);
@@ -330,6 +338,7 @@ BTRMgr_SO_GstInit (
     GstElement*     pipeline        = NULL;
     GstBus*         bus             = NULL;
     guint           busWatchId;
+    GstElement*     delayqueue     = NULL;
 #else
     GMainContext*   mainContext     = NULL;
 #endif
@@ -352,6 +361,7 @@ BTRMgr_SO_GstInit (
     /* Create elements */
     appsrc      = gst_element_factory_make ("appsrc", "btmgr-so-appsrc");
     volume      = gst_element_factory_make ("volume", "btmgr-so-volume");
+    delayqueue = gst_element_factory_make ("queue",  "btmgr_so_delay");
 #if defined(DISABLE_AUDIO_ENCODING)
     audconvert  = gst_element_factory_make ("queue", "btmgr-so-aconv");
     audresample = gst_element_factory_make ("queue", "btmgr-so-aresample");
@@ -387,7 +397,7 @@ BTRMgr_SO_GstInit (
     /* Create a new pipeline to hold the elements */
     pipeline = gst_pipeline_new ("btmgr-so-pipeline");
 
-    if (!appsrc || !volume || !audenc || !aecapsfilter || !rtpaudpay || !fdsink || !loop || !pipeline) {
+    if (!appsrc || !volume || !audenc || !aecapsfilter || !rtpaudpay || !fdsink || !loop || !pipeline || !delayqueue) {
         BTRMGRLOG_ERROR ("Gstreamer plugin missing for streamOut\n");
         //TODO: Call BTRMgr_SO_GstDeInit((tBTRMgrSoGstHdl)pstBtrMgrSoGst);
         free((void*)pstBtrMgrSoGst);
@@ -397,6 +407,7 @@ BTRMgr_SO_GstInit (
     pstBtrMgrSoGst->pPipeline       = (void*)pipeline;
     pstBtrMgrSoGst->pSrc            = (void*)appsrc;
     pstBtrMgrSoGst->pVolume         = (void*)volume;
+    pstBtrMgrSoGst->pDelay          = (void*)delayqueue
     pstBtrMgrSoGst->pSink           = (void*)fdsink;
     pstBtrMgrSoGst->pAudioConv      = (void*)audconvert;
     pstBtrMgrSoGst->pAudioResample  = (void*)audresample;
@@ -425,8 +436,9 @@ BTRMgr_SO_GstInit (
     g_object_unref(bus);
 
     /* setup */
-    gst_bin_add_many (GST_BIN (pipeline), appsrc, volume, audenc, aecapsfilter, rtpaudpay, fdsink, NULL);
-    gst_element_link_many (appsrc, volume, audenc, aecapsfilter, rtpaudpay, fdsink, NULL);
+    gst_bin_add_many (GST_BIN (pipeline), appsrc, volume, delayqueue, audenc, aecapsfilter, rtpaudpay, fdsink, NULL);
+    gst_element_link_many (appsrc, volume, delayqueue, audenc, aecapsfilter, rtpaudpay, fdsink, NULL);
+
 
 
     mainLoopThread = g_thread_new("btrMgr_SO_g_main_loop_Task", btrMgr_SO_g_main_loop_Task, pstBtrMgrSoGst);
@@ -576,7 +588,8 @@ BTRMgr_SO_GstStart (
     unsigned char   aui8SbcMaxBitpool,
     unsigned short  aui16SbcFrameLength,
     int             ai32BTDevFd,
-    int             ai32BTDevMTU
+    int             ai32BTDevMTU,
+    unsigned int    ai32BTDevDelay
 ) {
     stBTRMgrSOGst* pstBtrMgrSoGst = (stBTRMgrSOGst*)hBTRMgrSoGstHdl;
 
@@ -588,6 +601,7 @@ BTRMgr_SO_GstStart (
     GstElement* pipeline    = (GstElement*)pstBtrMgrSoGst->pPipeline;
     GstElement* appsrc      = (GstElement*)pstBtrMgrSoGst->pSrc;
     GstElement* volume      = (GstElement*)pstBtrMgrSoGst->pVolume;
+    GstElement* delay       = (GstElement*)pstBtrMgrSoGst->pDelay;
     GstElement* fdsink      = (GstElement*)pstBtrMgrSoGst->pSink;
     GstElement* audconvert  = (GstElement*)pstBtrMgrSoGst->pAudioConv;
     GstElement* audresample = (GstElement*)pstBtrMgrSoGst->pAudioResample;
@@ -600,7 +614,7 @@ BTRMgr_SO_GstStart (
 
     unsigned int lui32InBitsPSample = 0;
     const char*  lpui8StrSbcAllocMethod = NULL;
-
+    unsigned int delay_comp_ms = 0;
     /* Check if we are in correct state */
     if (btrMgr_SO_validateStateWithTimeout(pipeline, GST_STATE_NULL, BTRMGR_SLEEP_TIMEOUT_MS) != GST_STATE_NULL) {
         BTRMGRLOG_ERROR ("Incorrect State to perform Operation\n");
@@ -695,6 +709,11 @@ BTRMgr_SO_GstStart (
     g_object_set (fdsink, "fd", ai32BTDevFd, NULL);
     g_object_set (fdsink, "sync", TRUE, NULL);
 
+    if (BTRMgr_SO_GstCalculateDelayNeeded(pstBtrMgrSoGst, ai32BTDevDelay, &delay_comp_ms) == eBTRMgrSOGstSuccess)
+    {
+        BTRMGRLOG_ERROR ("Setting delay compensation to %d ms\n", delay_comp_ms);
+        g_object_set (delay, "min-threshold-time", delay_comp_ms * 1000000, NULL);
+    }
 
     gst_caps_unref(audEncSrcCaps);
     gst_caps_unref(appsrcSrcCaps);
@@ -943,6 +962,45 @@ BTRMgr_SO_GstSetVolume (
     return eBTRMgrSOGstSuccess;
 }
 
+eBTRMgrSOGstRet
+BTMgr_SO_GstGetDelay (tBTRMgrSoGstHdl hBTRMgrSoGstHdl, unsigned int * pui16Delay, unsigned int * pui16MsInBuffer)
+{
+    stBTRMgrSOGst*  pstBtrMgrSoGst  = (stBTRMgrSOGst*)hBTRMgrSoGstHdl;
+    GstElement*     delayqueue          = NULL;
+    guint64 currentDelayNanoSec;
+    guint64 currentTimeInBufferNanoSec;
+    if (!pstBtrMgrSoGst) {
+        BTRMGRLOG_ERROR ("Invalid input argument\n");
+        return eBTRMgrSOGstFailInArg;
+    }
+    delayqueue = (GstElement*)pstBtrMgrSoGst->pDelay;
+    g_object_get (delayqueue, "min-threshold-time", &currentDelayNanoSec, NULL);
+    g_object_get (delayqueue, "current-level-time", &currentTimeInBufferNanoSec, NULL);
+    *pui16Delay = currentDelayNanoSec/1000000;
+    *pui16MsInBuffer = currentTimeInBufferNanoSec/1000000;
+    return eBTRMgrSOGstSuccess;
+}
+
+
+eBTRMgrSOGstRet
+BTMgr_SO_GstSetDelay (tBTRMgrSoGstHdl hBTRMgrSoGstHdl, unsigned int delay_comp_ms)
+{
+    stBTRMgrSOGst*  pstBtrMgrSoGst  = (stBTRMgrSOGst*)hBTRMgrSoGstHdl;
+    GstElement*     delayqueue          = NULL;
+    guint64 newDelayNanoSec = delay_comp_ms * 1000000;
+    BTRMGRLOG_INFO("New delay given as %d ns\n", delay_comp_ms);
+    if (!pstBtrMgrSoGst) {
+        BTRMGRLOG_ERROR ("Invalid input argument\n");
+        return eBTRMgrSOGstFailInArg;
+    }
+    delayqueue = (GstElement*)pstBtrMgrSoGst->pDelay;
+    if (!delayqueue)
+    {
+        BTRMGRLOG_ERROR("Stream element not yet created\n");
+    }
+    g_object_set (delayqueue, "min-threshold-time", newDelayNanoSec, NULL);
+    return eBTRMgrSOGstSuccess;
+}
 
 eBTRMgrSOGstRet
 BTRMgr_SO_GstGetVolume (
@@ -965,7 +1023,37 @@ BTRMgr_SO_GstGetVolume (
 
     return eBTRMgrSOGstSuccess;
 }
+eBTRMgrSOGstRet
+BTRMgr_SO_GstCalculateDelayNeeded (
+    tBTRMgrSoGstHdl hBTRMgrSoGstHdl,
+    unsigned int   btDeviceDelay,
+    unsigned int   *delayRet
+)
+{
+    if (delayRet == NULL)
+    {
+        return eBTRMgrSOGstFailInArg;
+    }
+    int calculatedDelay;
+    
+    
+    #ifdef TV_CUSTOM_DELAY_COMP
+        //use extra audo_cap delay + 50 as delay as a base for calculation (from experimentation)
+        *delayRet = 400;
+    #else
+        *delayRet = 290;
+    #endif
 
+    if (btDeviceDelay!=0 && btDeviceDelay!=0xFFFFu)
+    {
+        //add delay compensation on top of calculated value
+        //example if device delay is 500ms, the delay set here will be 450 + (150 - (5000/10)) = 450 - 350 = 100
+        calculatedDelay = *delayRet + (150 - (btDeviceDelay/10));
+        *delayRet = calculatedDelay > 0 ? calculatedDelay : 0;
+    }
+    BTRMGRLOG_INFO("Calculated a delay of %d for device with delay %d\n",*delayRet , btDeviceDelay);
+    return eBTRMgrSOGstSuccess;
+}
 
 eBTRMgrSOGstRet
 BTRMgr_SO_GstSetMute (

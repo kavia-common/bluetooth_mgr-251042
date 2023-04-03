@@ -142,6 +142,7 @@ typedef enum _BTRMGR_Events_t {
     BTRMGR_EVENT_DEVICE_OP_INFORMATION,
     BTRMGR_EVENT_MEDIA_PLAYER_NAME,
     BTRMGR_EVENT_MEDIA_PLAYER_VOLUME,
+    BTRMGR_EVENT_MEDIA_PLAYER_DELAY,
     BTRMGR_EVENT_MEDIA_PLAYER_EQUALIZER_OFF,
     BTRMGR_EVENT_MEDIA_PLAYER_EQUALIZER_ON,
     BTRMGR_EVENT_MEDIA_PLAYER_SHUFFLE_OFF,
@@ -552,6 +553,7 @@ typedef struct _BTRMGR_MediaInfo_t {
         BTRMGR_MediaElementListInfo_t   m_mediaTrackListInfo;
         char                            m_mediaPlayerName[BTRMGR_MAX_STR_LEN];
         unsigned char                   m_mediaPlayerVolume;
+        unsigned short                  m_mediaPlayerDelay;
         BTRMGR_MediaDeviceStatus_t      m_mediaDevStatus;
     };
 } BTRMGR_MediaInfo_t;
@@ -1061,7 +1063,31 @@ BTRMGR_Result_t BTRMGR_GetDeviceVolumeMute(unsigned char aui8AdapterIdx, BTRMgrD
  * @retval eBTRMgrSuccess on success, appropriate error code otherwise.
  */
 BTRMGR_Result_t BTRMGR_SetDeviceVolumeMute(unsigned char aui8AdapterIdx, BTRMgrDeviceHandle ahBTRMgrDevHdl, BTRMGR_DeviceOperationType_t deviceOpType, unsigned char ui8Volume, unsigned char ui8Mute);
-
+/**
+ * @brief  This API is used to get the delay on the gstreamer pipeline.
+ *
+ * @param[in]  aui8AdapterIdx       Index of bluetooth adapter.
+ * @param[in]  ahBTRMgrDevHdl       Device handle.
+ * @param[in]  deviceOpType         device operation type audio out or in etc.
+ * @param[out]  pui16Delay          Media delay value.
+ * @param[out]  pui16MsInBuffer     Media mute set or not.
+ *
+ * @return Returns the status of the operation.
+ * @retval eBTRMgrSuccess on success, appropriate error code otherwise.
+ */
+BTRMGR_Result_t BTRMGR_GetDeviceDelay (unsigned char aui8AdapterIdx, BTRMgrDeviceHandle ahBTRMgrDevHdl,BTRMGR_DeviceOperationType_t deviceOpType,unsigned int* pui16Delay,unsigned int* pui16MsInBuffer);
+/**
+ * @brief  This API is used to set the delay on the gstreamer pipeline.
+ *
+ * @param[in]  aui8AdapterIdx       Index of bluetooth adapter.
+ * @param[in]  ahBTRMgrDevHdl       Device handle.
+ * @param[in]  deviceOpType         device operation type audio out or in etc.
+ * @param[out]  ui16Delay          Media volume delay.
+ *
+ * @return Returns the status of the operation.
+ * @retval eBTRMgrSuccess on success, appropriate error code otherwise.
+ */
+BTRMGR_Result_t BTRMGR_SetDeviceDelay ( unsigned char aui8AdapterIdx, BTRMgrDeviceHandle ahBTRMgrDevHdl,BTRMGR_DeviceOperationType_t deviceOpType,unsigned int ui16Delay);
 /**
  * @brief  This API fetches the media track info like title, genre, duration, number of tracks, current track number.
  *
