@@ -237,10 +237,12 @@ btrMgr_SO_g_main_loop_Task (
     pstBtrMgrSoGst->pRtpAudioPay    = (void*)rtpaudpay;
     pstBtrMgrSoGst->gstClkTStamp    = 0;
     pstBtrMgrSoGst->inBufOffset     = 0;
-    pstBtrMgrSoGst->bPipelineError  = FALSE;
     pstBtrMgrSoGst->bIsInputPaused  = FALSE;
     g_mutex_init(&pstBtrMgrSoGst->pipelineDataMutex);
 
+    g_mutex_lock(&pstBtrMgrSoGst->pipelineDataMutex);
+    pstBtrMgrSoGst->bPipelineError  = FALSE;
+    g_mutex_unlock(&pstBtrMgrSoGst->pipelineDataMutex);
 
     bus                     = gst_pipeline_get_bus(GST_PIPELINE(pipeline));
     busWatchId              = gst_bus_add_watch(bus, btrMgr_SO_gstBusCallCb, pstBtrMgrSoGst);
@@ -690,6 +692,7 @@ BTRMgr_SO_GstStart (
     pstBtrMgrSoGst->i32InRate           = ai32InRate;
     pstBtrMgrSoGst->i32InChannels       = ai32InChannels;
     pstBtrMgrSoGst->ui32InBitsPSample   = lui32InBitsPSample;
+    //TODO: CID 305759 : Result is not floating-point
     pstBtrMgrSoGst->ui32InBufIntervalms = round((pstBtrMgrSoGst->i32InBufMaxSize * 1000) / (pstBtrMgrSoGst->i32InRate * pstBtrMgrSoGst->i32InChannels * (pstBtrMgrSoGst->ui32InBitsPSample/8)));
     pstBtrMgrSoGst->ui8IpBufThrsCnt     = 0;
 

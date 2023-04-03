@@ -263,7 +263,16 @@ baFromBase64(byteArray_t* decoded_data, char const* encoded_data)
   encoded_length = strlen(encoded_data);
 
   b64 = BIO_new(BIO_f_base64());
+  if(!b64) {
+    BTRMGRLOG_ERROR("BIO_new failed ..\n");
+    return 0;
+  }
   buff = BIO_new_mem_buf(encoded_data, encoded_length);
+  if(!buff) {
+    BIO_free(b64);
+    BTRMGRLOG_ERROR("BIO_new_mem_buf failed ..\n");
+    return 0;
+  }
   buff = BIO_push(b64, buff);
   BIO_set_flags(buff, BIO_FLAGS_BASE64_NO_NL);
   BIO_set_flags(buff, BIO_CLOSE);

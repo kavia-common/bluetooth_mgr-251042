@@ -125,7 +125,8 @@ getChoice (
     printf("Enter a choice...\n");
     if (scanf("%d", &mychoice)) {
     }
-        getchar();//suck up a newline?
+    if (getchar() != EOF) {
+    }//suck up a newline?
     return mychoice;
 }
 
@@ -135,9 +136,10 @@ getEncodedSBCFile (
 ) {
     char sbcEncodedFile[1024];
     printf("Enter SBC File location...\n");
-    if (scanf("%s", sbcEncodedFile)) {
+    if (fgets(sbcEncodedFile, sizeof(sbcEncodedFile), stdin)) {
     }
-        getchar();//suck up a newline?
+    if (getchar() != EOF) {
+    }//suck up a newline?
     return strdup(sbcEncodedFile);
 }
 
@@ -183,7 +185,8 @@ sendSBCFileOverBT (
 
         // write bluetooth
         if (timeout > 0) {
-            if (fread (encoded_buf, 1, bytesToSend, sbcFilePtr)) {
+            if (fread (encoded_buf, 1, bytesToSend, sbcFilePtr) != 1) {
+                fprintf (stderr, "reading on encoded_buf failed..\n");
             }
             if (write(fd, encoded_buf, bytesToSend)) {
             }
@@ -410,7 +413,8 @@ main (
         printf("Enter a choice...\n");
         if(scanf("%d", &choice)) {
         }
-        getchar();//suck up a newline?
+        if (getchar() != EOF) {
+        }//suck up a newline?
         switch (choice) {
         case 1: 
             printf("Adapter is %s\n", lstBTRCoreAdapter.pcAdapterPath);
@@ -846,7 +850,10 @@ main (
             break;
         case 31:
             printf("install agent - DisplayYesNo\n");
-            BTRCore_RegisterAgent(lhBTRCore, 1);// 2nd arg controls the mode, 0 = NoInputNoOutput, 1 = DisplayYesNo
+            if(BTRCore_RegisterAgent(lhBTRCore, 1) != enBTRCoreSuccess)// 2nd arg controls the mode, 0 = NoInputNoOutput, 1 = DisplayYesNo
+            {
+                printf("Failed to Activate Agent\n");
+            }
             break;
         case 32:
             printf("uninstall agent - DisplayYesNo\n");
@@ -950,7 +957,7 @@ main (
                 BTRCore_GetListOfPairedDevices(lhBTRCore, &lstBTRCorePairedDevList);
                 devnum = getChoice();
                 printf("Query for any of the mentioned property....(Name|Type|Subtype|Position|Status|Repeat|Shuffle|Browsable|Searchable)\n");
-                if (scanf("%s",prop)) {
+                if (fgets(prop, sizeof(prop), stdin)) {
                 }
 
                 if (!strcmp(prop, "Position") || !strcmp(prop, "Browsable") || !strcmp(prop, "Searchable")) {
@@ -1001,7 +1008,7 @@ main (
                 printf("Pick a Device to Connect...\n");
                 devnum = getChoice();
                 printf ("Enter the UUID : ");
-                if (scanf ("%s", leUuidString)) {
+                if (fgets (leUuidString, sizeof(leUuidString), stdin)) {
                 }
                 printf ("Select the property to query...\n");
                 printf ("[0 - Uuid | 1 - Primary | 2 - Device | 3 - Service | 4 - Value |"
@@ -1068,7 +1075,7 @@ main (
                 printf("Pick a Device to Connect...\n");
                 devnum = getChoice();
                 printf ("Enter the UUID : ");
-                if (scanf ("%s", leUuidString)) {
+                if (fgets(leUuidString, sizeof(leUuidString), stdin)) {
                 }
 
                 printf("%d\t: %s - Pick a option to perform method operation LE.\n", __LINE__, __FUNCTION__);
@@ -1078,7 +1085,7 @@ main (
 
                 if (aenBTRCoreLeOp == enBTRCoreLeOpGWriteValue) { 
                     printf("\tEnter the value to write : ");
-                    if (scanf("%s", leWriteArg)) {
+                    if (fgets(leWriteArg, sizeof(leWriteArg), stdin)) {
                     }
                 }
 
@@ -1285,7 +1292,9 @@ extractWavHeader (
             return -1; 
         }
 
-        if (fread(&pstAudioWaveHeader->ucFormatArr16x8Bits, 16, 1, fpInAudioFile)) {
+        if (fread(&pstAudioWaveHeader->ucFormatArr16x8Bits, 16, 1, fpInAudioFile) != 1) {
+            fseek( fpInAudioFile, 0, SEEK_SET);
+            return -1;
         }
     }   
     else if (pstAudioWaveHeader->ulWaveHeaderLength32Bits == 18 && pstAudioWaveHeader->usWaveHeaderFmt16Bits == 1) {
@@ -1402,7 +1411,8 @@ doDataCapture (
         if (inFileBytesLeft < inBufSize)
             inBytesToEncode = inFileBytesLeft;
 
-        if (fread (inDataBuf, 1, inBytesToEncode, inFileFp)) {
+        if (fread (inDataBuf, 1, inBytesToEncode, inFileFp) != 1) {
+            fprintf(stderr, "BTRMgr_SO_SendBuffer - FAILED\n");
         }
       
         if (eBTRMgrSuccess != BTRMgr_SO_SendBuffer(hBTRMgrSoHdl, inDataBuf, inBytesToEncode)) {
@@ -1456,7 +1466,7 @@ streamOutTestMainAlternate (
 
     lstBtrMgrSoInASettings.pstBtrMgrInCodecInfo   = NULL;
     lstBtrMgrSoOutASettings.pstBtrMgrOutCodecInfo = NULL;
-
+    lstBtrMgrSoOutASettings.eBtrMgrOutAType   = eBTRMgrATypeUnknown;
 #if 0
     struct timeval tv;
     unsigned long int    prevTime = 0, currTime = 0;
@@ -1491,6 +1501,7 @@ streamOutTestMainAlternate (
         if (!outFileFp) {
             fprintf(stderr,"Invalid output file\n");
             helpMenu();
+            fclose(inFileFp);
             return -1;
         }
 
@@ -1498,6 +1509,7 @@ streamOutTestMainAlternate (
     }
     else {
         helpMenu();
+        fclose(inFileFp);
         return -1;
     }
 
@@ -1517,6 +1529,9 @@ streamOutTestMainAlternate (
     MEMSET_S(&lstAudioWavHeader, sizeof(lstAudioWavHeader), 0, sizeof(lstAudioWavHeader));
     if (extractWavHeader(inFileFp, &lstAudioWavHeader)) {
         fprintf(stderr,"Invalid output file\n");
+        if (streamOutMode == 1)
+            fclose(outFileFp);
+        fclose(inFileFp);
         return -1;
     }
 #endif
@@ -1528,12 +1543,18 @@ streamOutTestMainAlternate (
 
     if (!(lstBtrMgrSoInASettings.pstBtrMgrInCodecInfo) || !(lstBtrMgrSoOutASettings.pstBtrMgrOutCodecInfo)) {
         fprintf(stderr, "BTRMgr_SO_Init - MEMORY ALLOC FAILED\n");
+        if (streamOutMode == 1)
+            fclose(outFileFp);
+        fclose(inFileFp);
         return -1;
     }
 
 
     if (eBTRMgrSuccess != BTRMgr_SO_Init(&hBTRMgrSoHdl, NULL, NULL)) {
         fprintf(stderr, "BTRMgr_SO_Init - FAILED\n");
+        if (streamOutMode == 1)
+            fclose(outFileFp);
+        fclose(inFileFp);
         return -1;
     }
 
@@ -1634,6 +1655,11 @@ streamOutTestMainAlternate (
 
     if (eBTRMgrSuccess != BTRMgr_SO_Start(hBTRMgrSoHdl, &lstBtrMgrSoInASettings, &lstBtrMgrSoOutASettings)) {
         fprintf(stderr, "BTRMgr_SO_Start - FAILED\n");
+        fclose(inFileFp);
+        if (streamOutMode == 1)
+            fclose(outFileFp);
+        if(inDataBuf)
+           free(inDataBuf);
         return -1;
     }
 
@@ -1675,12 +1701,13 @@ streamOutTestMainAlternate (
     lstBTRMgrCapSoHdl.hBTRMgrSoHdl    = hBTRMgrSoHdl;
 
     if((dataCapThread = g_thread_new(NULL, doDataCapture, (void*)&lstBTRMgrCapSoHdl)) == NULL) {
-         fprintf(stderr, "Failed to create data Capture Thread\n");
+        fprintf(stderr, "Failed to create data Capture Thread\n");
     }
-
-    penDataCapThreadExitStatus = g_thread_join(dataCapThread);
-
-    (void)penDataCapThreadExitStatus;
+    else {
+        penDataCapThreadExitStatus = g_thread_join(dataCapThread);
+        (void)penDataCapThreadExitStatus;
+        dataCapThread = NULL; //Revisit
+    }
 #endif
 
     if (eBTRMgrSuccess != BTRMgr_SO_SendEOS(hBTRMgrSoHdl)) {

@@ -191,9 +191,8 @@ btrMgr_AC_acmDataCapture_InTask (
                     BTRMGRLOG_DEBUG ("pcBtrMgrAcmSockPath = %s\n", pstBtrMgrAcHdl->pcBtrMgrAcmSockPath);
 
                     lstBtrMgrAcmDCSockAddr.sun_family = AF_UNIX;
-                    strncpy(lstBtrMgrAcmDCSockAddr.sun_path, pstBtrMgrAcHdl->pcBtrMgrAcmSockPath, 
-                        strlen(pstBtrMgrAcHdl->pcBtrMgrAcmSockPath) < (sizeof(lstBtrMgrAcmDCSockAddr.sun_path) - 1) ?
-                            strlen(pstBtrMgrAcHdl->pcBtrMgrAcmSockPath) + 1 : sizeof(lstBtrMgrAcmDCSockAddr.sun_path));  //CID:136289 - Buffer size and 23363 - Overrun
+                    strncpy(lstBtrMgrAcmDCSockAddr.sun_path, pstBtrMgrAcHdl->pcBtrMgrAcmSockPath, (sizeof(lstBtrMgrAcmDCSockAddr.sun_path) - 1));//CID:136289 - Buffer size and 23363 - Overrun
+                    lstBtrMgrAcmDCSockAddr.sun_path[sizeof(lstBtrMgrAcmDCSockAddr.sun_path) -1] = '\0'; 
 
 
                     if ((li32BtrMgrAcmDCSockFd = socket(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK, 0)) == -1) {

@@ -55,7 +55,7 @@
 #include "btrMgr_logger.h"
 #include "btrMgr_LEOnboarding.h"
 
-#define get_value_string(obj,str) strcpy(str, obj->valuestring);
+#define get_value_string(obj,str,size) strncpy(str, obj->valuestring, size);
       
 
 #define get_value_number(obj, num) num = obj->valueint;
@@ -124,6 +124,7 @@ BTRMGR_LeLoadDatatoBuffer (
         BTRMGRLOG_DEBUG("Data length is %d", gWifiPayloadLen);
         aData += 4;
     }
+    /* TODO: CID 135218: Out-of-bounds access (OVERRUN)*/
     gDataLenRxd += snprintf(&gWifiPayload[gDataLenRxd], 2048, "%s", aData);
 
     BTRMGRLOG_DEBUG("\nLength received is %d\n", gDataLenRxd);
@@ -154,17 +155,17 @@ get_wifi_creds (
         cJSON* cur_ssid = cJSON_GetArrayItem(wifi_settings, (index - 1));
         //PRVMGR_ASSERT_NOT_NULL(cur_ssid);
 
-        get_value_string(cJSON_GetObjectItem(cur_ssid, "ssid"), creds->ssid);
+        get_value_string(cJSON_GetObjectItem(cur_ssid, "ssid"), creds->ssid, SSID_MAX_LEN);
         BTRMGRLOG_INFO("creds->ssid (%s)", creds->ssid);
 
-        get_value_string(cJSON_GetObjectItem(cur_ssid, "password"), creds->passphrase);
+        get_value_string(cJSON_GetObjectItem(cur_ssid, "password"), creds->passphrase, PASS_PHRASE_LEN);
         BTRMGRLOG_DEBUG("creds->passphrase (%s)", creds->passphrase);
 
         if (!cJSON_GetObjectItem(cur_ssid, "frequency")) {
             BTRMGRLOG_WARN("json doesn't have frequency... using default");
         }
         else {
-            get_value_string(cJSON_GetObjectItem(cur_ssid, "frequency"), creds->frequency);
+            get_value_string(cJSON_GetObjectItem(cur_ssid, "frequency"), creds->frequency, MAX_FREQ_STR_LEN);
         }
         BTRMGRLOG_INFO("creds->frequency (%s)", creds->frequency);
 

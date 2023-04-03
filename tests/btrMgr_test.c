@@ -209,20 +209,21 @@ static int getUserSelection (void)
     int mychoice = 0;
     if (cliDisabled)
     {
-    printf("Enter a choice...\n");
-    if (scanf("%d", &mychoice)) {
-    }
-    getchar();//to catch newline
+        printf("Enter a choice...\n");
+        if (scanf("%d", &mychoice)) {
+        }
+        if (getchar() != EOF) {
+        }//to catch newline
     }
     else
     {
-    cliArgCounter++;
-    if (cliArgCounter < gArgc){
-       mychoice = atoi(gArgv[cliArgCounter]);
-    }
-    else{
-       printf("\n No Value entered , Sending 0\n");
-    }
+        cliArgCounter++;
+        if (cliArgCounter < gArgc){
+           mychoice = atoi(gArgv[cliArgCounter]);
+        }
+        else{
+           printf("\n No Value entered , Sending 0\n");
+        }
     }
     return mychoice;
 }
@@ -232,10 +233,11 @@ static BTRMgrDeviceHandle getDeviceSelection(void)
     BTRMgrDeviceHandle mychoice = 0;
     if (cliDisabled)
     {
-    printf("Enter a choice...\n");
-    if (scanf("%llu", &mychoice)) {
-    }
-    getchar();//to catch newline
+        printf("Enter a choice...\n");
+        if (scanf("%llu", &mychoice)) {
+        }
+        if (getchar() != EOF) {
+        }//to catch newline
     }
     else
     {
@@ -376,7 +378,10 @@ BTRMGR_Result_t eventCallback (BTRMGR_EventMessage_t event)
             }
             else {
                 printf("\tDefault Action: Accept connection from Last connected device..\n");
-                BTRMGR_StartAudioStreamingOut(0, event.m_pairedDevice.m_deviceHandle, 1);
+                if (BTRMGR_StartAudioStreamingOut(0, event.m_pairedDevice.m_deviceHandle, 1) == BTRMGR_RESULT_SUCCESS)
+                    printf ("\tConnection Success.... \n");
+                else
+                    printf ("\tConnection Failed.....\n");
             }
         }
         break;
@@ -1667,7 +1672,7 @@ int main(int argc, char *argv[])
                             case 1:
                             {
                                 printf("Enter UUID of Service\n");
-                                if (scanf("%s", lUUID)) {
+                                if (fgets(lUUID, sizeof(lUUID), stdin)) {
                                 }
                                 printf("Enter Service Type\n");
                                 printf("1 - Primary | 0 - Secondary\n");
@@ -1680,10 +1685,10 @@ int main(int argc, char *argv[])
                             case 3:
                             {
                                 printf("Enter UUID\n");
-                                if (scanf("%s", lUUID)) {
+                                if (fgets(lUUID, sizeof(lUUID), stdin)) {
                                 }
                                 printf("Enter UUID of parent\n");
-                                if (scanf("%s", lParentUUID)) {
+                                if (fgets(lParentUUID, sizeof(lParentUUID), stdin)) {
                                 }
                                 do {
                                     printf("Enter the characteristic flags \n");
@@ -1707,7 +1712,7 @@ int main(int argc, char *argv[])
                                     printf("\nPress enter when done");
                                     if (scanf("%d", &lFlag)) {
                                     }
-                                    if ((lFlag >= 0) || (lFlag <= 14))
+                                    if ((lFlag >= 0) && (lFlag <= 14))
                                     {
                                         lFlagMask |= (1 << lFlag);
                                     }
@@ -1715,7 +1720,7 @@ int main(int argc, char *argv[])
                                 if (0x1 == (lFlagMask & 0x1))
                                 {
                                     printf("Enter value of the characteristic\n");
-                                    if (scanf("%s", lValue)) {
+                                    if (fgets(lValue, sizeof(lValue), stdin)) {
                                     }
                                 }
                                 BTRMGR_LE_SetGattInfo(0, lParentUUID, lUUID, lFlagMask, lValue, (lChoice == 2?BTRMGR_LE_PROP_CHAR: BTRMGR_LE_PROP_DESC));

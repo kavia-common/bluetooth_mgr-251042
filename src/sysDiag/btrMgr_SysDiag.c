@@ -95,7 +95,7 @@ btrMgr_SysDiag_getDeviceMAC (
     unsigned char*  aData
 ) {
     FILE *fPtr;
-    unsigned char lElement;
+    int lElement;
     int index = 0;
     char temp[6];
     unsigned int lDeviceMac[16];

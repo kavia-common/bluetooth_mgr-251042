@@ -1367,13 +1367,18 @@ btrMgr_GetLeProperty (
         break;
     }
 
-    rc = BTRMGR_GetLeProperty (leProperty->m_adapterIndex, leProperty->m_deviceHandle, leProperty->m_propUuid, leProperty->m_enLeProperty, propValue);
-    if (BTRMGR_RESULT_SUCCESS == rc) {
-        BTRMGRLOG_INFO ("Success\n");
+    if(propValue) {
+       rc = BTRMGR_GetLeProperty (leProperty->m_adapterIndex, leProperty->m_deviceHandle, leProperty->m_propUuid, leProperty->m_enLeProperty, propValue);
+       if (BTRMGR_RESULT_SUCCESS == rc) {
+           BTRMGRLOG_INFO ("Success\n");
+       }
+       else {
+           retCode = IARM_RESULT_IPCCORE_FAIL; /* We do not have other IARM Error code to describe this. */
+           BTRMGRLOG_ERROR ("Failed; RetCode = %d\n", rc);
+      }
     }
     else {
-        retCode = IARM_RESULT_IPCCORE_FAIL; /* We do not have other IARM Error code to describe this. */
-        BTRMGRLOG_ERROR ("Failed; RetCode = %d\n", rc);
+       BTRMGRLOG_ERROR ("propValue is NULL ..\n");
     }
 
     return retCode;

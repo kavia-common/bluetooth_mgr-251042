@@ -69,6 +69,7 @@ readPersistentFile (
     char *fileContent = NULL;
     BTRMGRLOG_TRACE ("Reading file - %s\n", fileName);
 
+    /* TODO- CID 136589 : Time of check time of use */
     if (0 == access(fileName, F_OK)) {
         fp = fopen(fileName, "r");
         if (fp == NULL) {
