@@ -2071,6 +2071,7 @@ btrMgr_ConnectToDevice (
                 }
                 else if (lenBTRCoreDeviceType == enBTRCoreHID) {
                     btrMgr_SetDevConnected(ahBTRMgrDevHdl, 1);
+                    gIsUserInitiated = 0;
                     if (lbtriggerConnectCompleteEvt) {
                         BTRMGR_EventMessage_t lstEventMessage;
                         MEMSET_S(&lstEventMessage, sizeof(lstEventMessage), 0, sizeof(lstEventMessage));
@@ -4128,7 +4129,7 @@ BTRMGR_DisconnectFromDevice (
                 }
             }
         }
-
+        //TODO: If we have more than one Bluetooth device connected, we need to enhance the code.
         gIsUserInitiated = 1;
     }
 
@@ -7200,7 +7201,6 @@ btrMgr_DeviceStatusCb (
             break;
         case enBTRCoreDevStLost:
             if( !gIsUserInitiated ) {
-
                 btrMgr_MapDevstatusInfoToEventInfo ((void*)p_StatusCB, &lstEventMessage, BTRMGR_EVENT_DEVICE_OUT_OF_RANGE);
                 if ((lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_WEARABLE_HEADSET)   ||
                     (lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_HANDSFREE)          ||
@@ -7235,6 +7235,13 @@ btrMgr_DeviceStatusCb (
                         }
                     }
                     btrMgr_PostCheckDiscoveryStatus (0, BTRMGR_DEVICE_OP_TYPE_AUDIO_OUTPUT);
+                }
+                else if ((BTRMGR_DEVICE_TYPE_HID == lstEventMessage.m_pairedDevice.m_deviceType) ||
+                         (BTRMGR_DEVICE_TYPE_HID_GAMEPAD == lstEventMessage.m_pairedDevice.m_deviceType)) {
+                    if (gfpcBBTRMgrEventOut) {
+                        gfpcBBTRMgrEventOut(lstEventMessage);    /* Post a callback */
+                    }
+                    btrMgr_SetDevConnected(lstEventMessage.m_pairedDevice.m_deviceHandle, 0);
                 }
             }
             gIsUserInitiated = 0;
