@@ -2053,6 +2053,19 @@ btrMgr_ConnectToDevice (
                     }
                 }
 
+                if (lenBTRCoreDeviceType == enBTRCoreHID) {
+                    BTRMGR_EventMessage_t lstEventMessage;
+                    MEMSET_S(&lstEventMessage, sizeof(lstEventMessage), 0, sizeof(lstEventMessage));
+
+                    lstEventMessage.m_adapterIndex  = aui8AdapterIdx;
+                    lstEventMessage.m_eventType     = BTRMGR_EVENT_DEVICE_CONNECTION_FAILED;
+                    MEMCPY_S(&lstEventMessage.m_pairedDevice, sizeof(BTRMGR_PairedDevices_t), &gListOfPairedDevices.m_deviceProperty[i32PairDevIdx], sizeof(BTRMGR_PairedDevices_t));
+
+                    if (gfpcBBTRMgrEventOut) {
+                        gfpcBBTRMgrEventOut(lstEventMessage); /*  Post a callback */
+                    }
+                }
+
                 if (BTRCore_DisconnectDevice (ghBTRCoreHdl, ahBTRMgrDevHdl, lenBTRCoreDeviceType) != enBTRCoreSuccess) {
                     BTRMGRLOG_ERROR ("Failed to Disconnect - %llu\n", ahBTRMgrDevHdl);
                 }
@@ -3676,10 +3689,12 @@ BTRMGR_PairDevice (
     unsigned char       aui8AdapterIdx,
     BTRMgrDeviceHandle  ahBTRMgrDevHdl
 ) {
+    BTRMGR_EventMessage_t   lstEventMessage;
     BTRMGR_Result_t         lenBtrMgrResult     = BTRMGR_RESULT_SUCCESS;
     enBTRCoreRet            lenBtrCoreRet       = enBTRCoreSuccess;
     BTRMGR_Events_t         lBtMgrOutEvent      = -1;
     unsigned char           ui8reActivateAgent  = 0;
+    unsigned char           ui8isDevicePaired   = 0;
     enBTRCoreDeviceType     lenBTRCoreDevTy     = enBTRCoreSpeakers;
     enBTRCoreDeviceClass    lenBTRCoreDevCl     = enBTRCore_DC_Unknown;
     int                     j;
@@ -3754,21 +3769,20 @@ BTRMGR_PairDevice (
 
     /* The Paring is not a blocking call for HID. So we can sent the pairing complete msg when paring actually completed and gets a notification.
      * But the pairing failed, we must send it right here. */
+    MEMSET_S(&lstEventMessage, sizeof(lstEventMessage), 0, sizeof(lstEventMessage));
+    btrMgr_GetDiscoveredDevInfo (ahBTRMgrDevHdl, &lstEventMessage.m_discoveredDevice);
+
+    if (lstEventMessage.m_discoveredDevice.m_deviceHandle != ahBTRMgrDevHdl) {
+        BTRMGRLOG_WARN ("Attempted to pair Undiscovered device - %lld\n", ahBTRMgrDevHdl);
+        lstEventMessage.m_discoveredDevice.m_deviceHandle = ahBTRMgrDevHdl;
+    }
+
+    lstEventMessage.m_adapterIndex = aui8AdapterIdx;
+    lstEventMessage.m_eventType    = lBtMgrOutEvent;
+
     if ((lenBtrMgrResult != BTRMGR_RESULT_SUCCESS) ||
         ((lenBtrMgrResult == BTRMGR_RESULT_SUCCESS) &&
-         ((lenBTRCoreDevTy != enBTRCoreHID) && (lenBTRCoreDevTy != enBTRCoreMobileAudioIn) && (lenBTRCoreDevTy != enBTRCorePCAudioIn)))) {
-        BTRMGR_EventMessage_t  lstEventMessage;
-        MEMSET_S(&lstEventMessage, sizeof(lstEventMessage), 0, sizeof(lstEventMessage));
-        btrMgr_GetDiscoveredDevInfo (ahBTRMgrDevHdl, &lstEventMessage.m_discoveredDevice);
-
-        if (lstEventMessage.m_discoveredDevice.m_deviceHandle != ahBTRMgrDevHdl) {
-            BTRMGRLOG_WARN ("Attempted to pair Undiscovered device - %lld\n", ahBTRMgrDevHdl);
-            lstEventMessage.m_discoveredDevice.m_deviceHandle = ahBTRMgrDevHdl;
-        }
-
-        lstEventMessage.m_adapterIndex = aui8AdapterIdx;
-        lstEventMessage.m_eventType    = lBtMgrOutEvent;
-        
+        ((lenBTRCoreDevTy != enBTRCoreHID) && (lenBTRCoreDevTy != enBTRCoreMobileAudioIn) && (lenBTRCoreDevTy != enBTRCorePCAudioIn)))) {
         if (gfpcBBTRMgrEventOut) {
             gfpcBBTRMgrEventOut(lstEventMessage);
         }
@@ -3782,6 +3796,7 @@ BTRMGR_PairDevice (
     for (j = 0; j <= gListOfPairedDevices.m_numOfDevices; j++) {
          if ((ahBTRMgrDevHdl == gListOfPairedDevices.m_deviceProperty[j].m_deviceHandle) && ( BTRMGR_EVENT_DEVICE_PAIRING_COMPLETE == lBtMgrOutEvent )) {
              BTRMGRLOG_INFO ("Paired Successfully -  %llu - Name - %s\n",ahBTRMgrDevHdl,gListOfPairedDevices.m_deviceProperty[j].m_name);
+             ui8isDevicePaired = 1;
 
             if (gConnPairCompRstTimeOutRef) {
                 BTRMGRLOG_DEBUG ("Cancelling previous Pair Reset handle TimeOut Session : %u\n", gConnPairCompRstTimeOutRef);
@@ -3807,6 +3822,18 @@ BTRMGR_PairDevice (
         }
         else {
             btrMgr_SetAgentActivated(1);
+        }
+    }
+
+    if(lenBTRCoreDevTy == enBTRCoreHID) {
+        if(!ui8isDevicePaired) {
+            lstEventMessage.m_eventType = BTRMGR_EVENT_DEVICE_PAIRING_FAILED;
+            lenBtrMgrResult = BTRMGR_RESULT_GENERIC_FAILURE;
+
+            if (gfpcBBTRMgrEventOut) {
+                gfpcBBTRMgrEventOut(lstEventMessage);
+            }
+            BTRMGRLOG_ERROR ("Failed to pair a device\n");
         }
     }
 
