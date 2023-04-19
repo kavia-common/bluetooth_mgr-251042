@@ -288,7 +288,7 @@ static BTRMGR_RSSIValue_t btrMgr_MapSignalStrengthToRSSI (int signalStrength);
 static eBTRMgrRet btrMgr_MapDevstatusInfoToEventInfo (void* p_StatusCB, BTRMGR_EventMessage_t* apstEventMessage, BTRMGR_Events_t type);
 
 #ifndef LE_MODE
-static eBTRMgrRet btrMgr_StartCastingAudio (int outFileFd, int outMTUSize, unsigned int outDevDelay, eBTRCoreDevMediaType aenBtrCoreDevOutMType, void* apstBtrCoreDevOutMCodecInfo,BTRMgrDeviceHandle  devHandle,char* profileStr);
+static eBTRMgrRet btrMgr_StartCastingAudio (int outFileFd, int outMTUSize, unsigned int outDevDelay, eBTRCoreDevMediaType aenBtrCoreDevOutMType, void* apstBtrCoreDevOutMCodecInfo);
 static eBTRMgrRet btrMgr_StopCastingAudio (void);
 static eBTRMgrRet btrMgr_SwitchCastingAudio_AC (BTRMGR_StreamOut_Type_t aenCurrentSoType);
 static eBTRMgrRet btrMgr_StartReceivingAudio (int inFileFd, int inMTUSize, unsigned int inDevDelay, eBTRCoreDevMediaType aenBtrCoreDevInMType, void* apstBtrCoreDevInMCodecInfo);
@@ -337,11 +337,9 @@ static enBTRCoreRet btrMgr_ConnectionInAuthenticationCb (stBTRCoreConnCBInfo* ap
 static enBTRCoreRet btrMgr_MediaStatusCb (stBTRCoreMediaStatusCBInfo* mediaStatusCB, void* apvUserData);
 #endif
 
-
-static eBTRMgrRet btrMgr_SetLastConnectionStatus(unsigned char aui8AdapterIdx, int ConStatus,BTRMgrDeviceHandle deviceID,const char *ProfileStr);
 #ifdef RDKTV_PERSIST_VOLUME_SKY
-static eBTRMgrRet btrMgr_SetLastVolume(unsigned char aui8AdapterIdx, unsigned char ui8Volume,BTRMgrDeviceHandle deviceID,const char *ProfileStr);
-static eBTRMgrRet btrMgr_GetLastVolume(unsigned char aui8AdapterIdx, unsigned char *pVolume,BTRMgrDeviceHandle deviceID,const char *ProfileStr);
+static eBTRMgrRet btrMgr_SetLastVolume(unsigned char aui8AdapterIdx, unsigned char ui8Volume);
+static eBTRMgrRet btrMgr_GetLastVolume(unsigned char aui8AdapterIdx, unsigned char *pVolume);
 static eBTRMgrRet btrMgr_SetLastMuteState(unsigned char aui8AdapterIdx, gboolean Mute);
 static eBTRMgrRet btrMgr_GetLastMuteState(unsigned char aui8AdapterIdx, gboolean *pMute);
 #endif
@@ -1401,9 +1399,7 @@ btrMgr_StartCastingAudio (
     int                     outMTUSize,
     unsigned int            outDevDelay,
     eBTRCoreDevMediaType    aenBtrCoreDevOutMType,
-    void*                   apstBtrCoreDevOutMCodecInfo,
-    BTRMgrDeviceHandle      devHandle,
-    char*                   profileStr
+    void*                   apstBtrCoreDevOutMCodecInfo
 ) {
     stBTRMgrOutASettings    lstBtrMgrAcOutASettings;
     stBTRMgrInASettings     lstBtrMgrSoInASettings;
@@ -1565,7 +1561,7 @@ btrMgr_StartCastingAudio (
     }
 
 #ifdef RDKTV_PERSIST_VOLUME_SKY
-    if (btrMgr_GetLastVolume(0, &ui8Volume,devHandle,profileStr) == eBTRMgrSuccess) {
+    if (btrMgr_GetLastVolume(0, &ui8Volume) == eBTRMgrSuccess) {
         if (!gui8IsSoDevAvrcpSupported && (BTRMgr_SO_SetVolume(gstBTRMgrStreamingInfo.hBTRMgrSoHdl, ui8Volume) != eBTRMgrSuccess)) {
             BTRMGRLOG_ERROR (" BTRMgr_SO_SetVolume FAILED \n");
         }
@@ -1935,6 +1931,7 @@ btrMgr_ConnectToDevice (
     int                 i32PairDevIdx       = 0;
     unsigned int        ui32retryIdx        = aui32ConnectRetryIdx + 1;
     enBTRCoreDeviceType lenBTRCoreDeviceType= enBTRCoreUnknown;
+    BTRMGR_DeviceOperationType_t lenMgrLConDevOpType = BTRMGR_DEVICE_OP_TYPE_UNKNOWN;
     BOOLEAN lbtriggerConnectCompleteEvt     = FALSE;
 
     lenBtrMgrRet = btrMgr_PreCheckDiscoveryStatus(aui8AdapterIdx, connectAs);
@@ -1987,7 +1984,32 @@ btrMgr_ConnectToDevice (
             }
 
             lenBtrMgrRet = eBTRMgrSuccess;
+            if ((lenBTRCoreDeviceType == enBTRCoreSpeakers) || (lenBTRCoreDeviceType == enBTRCoreHeadSet) ||
+                (lenBTRCoreDeviceType == enBTRCoreMobileAudioIn) || (lenBTRCoreDeviceType == enBTRCorePCAudioIn)) {
+                if (ghBTRMgrDevHdlLastConnected && ghBTRMgrDevHdlLastConnected != ahBTRMgrDevHdl) {
+                    BTRMGRLOG_DEBUG ("Remove persistent entry for previously connected device(%llu)\n", ghBTRMgrDevHdlLastConnected);
 
+                    for (i32PairDevIdx = 0; i32PairDevIdx < gListOfPairedDevices.m_numOfDevices; i32PairDevIdx++) {
+                        if (ghBTRMgrDevHdlLastConnected == gListOfPairedDevices.m_deviceProperty[i32PairDevIdx].m_deviceHandle) {
+                            lenMgrLConDevOpType = btrMgr_MapDeviceOpFromDeviceType(gListOfPairedDevices.m_deviceProperty[i32PairDevIdx].m_deviceType);
+                        }
+                    }
+
+                    if (lenMgrLConDevOpType == BTRMGR_DEVICE_OP_TYPE_AUDIO_OUTPUT) {
+                        btrMgr_RemovePersistentEntry(aui8AdapterIdx, ghBTRMgrDevHdlLastConnected, BTRMGR_A2DP_SINK_PROFILE_ID);
+                    }
+                    else if (lenMgrLConDevOpType == BTRMGR_DEVICE_OP_TYPE_AUDIO_INPUT) {
+                        btrMgr_RemovePersistentEntry(aui8AdapterIdx, ghBTRMgrDevHdlLastConnected, BTRMGR_A2DP_SRC_PROFILE_ID);
+                    }
+                }
+
+                if ((lenBTRCoreDeviceType == enBTRCoreSpeakers) || (lenBTRCoreDeviceType == enBTRCoreHeadSet)) {
+                    btrMgr_AddPersistentEntry(aui8AdapterIdx, ahBTRMgrDevHdl, BTRMGR_A2DP_SINK_PROFILE_ID, 1);
+                }
+                else if ((lenBTRCoreDeviceType == enBTRCoreMobileAudioIn) || (lenBTRCoreDeviceType == enBTRCorePCAudioIn)) {
+                    btrMgr_AddPersistentEntry(aui8AdapterIdx, ahBTRMgrDevHdl, BTRMGR_A2DP_SRC_PROFILE_ID, 1);
+                }
+            }
         }
 
         if (lenBtrMgrRet != eBTRMgrFailure) {
@@ -2009,19 +2031,30 @@ btrMgr_ConnectToDevice (
                 BTRMGRLOG_ERROR ("Failed to Connect to this device - Confirmed - %llu\n", ahBTRMgrDevHdl);
                 lenBtrMgrRet = eBTRMgrFailure;
 
+                if ((lenBTRCoreDeviceType == enBTRCoreSpeakers) || (lenBTRCoreDeviceType == enBTRCoreHeadSet)) {
+                    btrMgr_RemovePersistentEntry(aui8AdapterIdx, ahBTRMgrDevHdl, BTRMGR_A2DP_SINK_PROFILE_ID);
+                }
+                else if ((lenBTRCoreDeviceType == enBTRCoreMobileAudioIn) || (lenBTRCoreDeviceType == enBTRCorePCAudioIn)) {
+                    btrMgr_RemovePersistentEntry(aui8AdapterIdx, ahBTRMgrDevHdl, BTRMGR_A2DP_SRC_PROFILE_ID);
+                }
+
+                if (ghBTRMgrDevHdlLastConnected && ghBTRMgrDevHdlLastConnected != ahBTRMgrDevHdl) {
+                    BTRMGRLOG_DEBUG ("Add back persistent entry for previously connected device(%llu)\n", ghBTRMgrDevHdlLastConnected);
+
+                    if (lenMgrLConDevOpType == BTRMGR_DEVICE_OP_TYPE_AUDIO_OUTPUT) {
+                        btrMgr_AddPersistentEntry(aui8AdapterIdx, ghBTRMgrDevHdlLastConnected, BTRMGR_A2DP_SINK_PROFILE_ID, 1);
+                    }
+                    else if (lenMgrLConDevOpType == BTRMGR_DEVICE_OP_TYPE_AUDIO_INPUT) {
+                        btrMgr_AddPersistentEntry(aui8AdapterIdx, ghBTRMgrDevHdlLastConnected, BTRMGR_A2DP_SRC_PROFILE_ID, 1);
+                    }
+                }
+
                 if (BTRCore_DisconnectDevice (ghBTRCoreHdl, ahBTRMgrDevHdl, lenBTRCoreDeviceType) != enBTRCoreSuccess) {
                     BTRMGRLOG_ERROR ("Failed to Disconnect - %llu\n", ahBTRMgrDevHdl);
                 }
             }
             else {
                 BTRMGRLOG_DEBUG ("Succes Connect to this device - Confirmed - %llu DeviceType - %d\n", ahBTRMgrDevHdl,lenBTRCoreDeviceType);
-
-                if ((lenBTRCoreDeviceType == enBTRCoreSpeakers) || (lenBTRCoreDeviceType == enBTRCoreHeadSet)) {
-                    btrMgr_AddPersistentEntry(aui8AdapterIdx, ahBTRMgrDevHdl, BTRMGR_A2DP_SINK_PROFILE_ID, 1);
-                }
-                else if ((lenBTRCoreDeviceType == enBTRCoreMobileAudioIn) || (lenBTRCoreDeviceType == enBTRCorePCAudioIn)) {
-                    btrMgr_AddPersistentEntry(aui8AdapterIdx, ahBTRMgrDevHdl, BTRMGR_A2DP_SRC_PROFILE_ID, 1);
-                }
 
                 if (lenBTRCoreDeviceType == enBTRCoreLE) {
                     gIsLeDeviceConnected = 1;
@@ -2086,9 +2119,6 @@ btrMgr_StartAudioStreamingOut (
     stBTRCorePairedDevicesCount listOfPDevices;
     eBTRCoreDevMediaType        lenBtrCoreDevOutMType = eBTRCoreDevMediaTypeUnknown;
     void*                       lpstBtrCoreDevOutMCodecInfo = NULL;
-    enBTRCoreDeviceType         lenBTRCoreDevTy = enBTRCoreUnknown;
-    enBTRCoreDeviceClass        lenBTRCoreDevCl = enBTRCore_DC_Unknown;
-    char                        ProfileStr[BTRMGR_MAX_STR_LEN] = {'\0'};
 
 
     if (ghBTRMgrDevHdlCurStreaming == ahBTRMgrDevHdl) {
@@ -2098,6 +2128,8 @@ btrMgr_StartAudioStreamingOut (
 
 
     if ((ghBTRMgrDevHdlCurStreaming != 0) && (ghBTRMgrDevHdlCurStreaming != ahBTRMgrDevHdl)) {
+        enBTRCoreDeviceType     lenBTRCoreDevTy = enBTRCoreUnknown;
+        enBTRCoreDeviceClass    lenBTRCoreDevCl = enBTRCore_DC_Unknown;
 
         BTRMGRLOG_WARN ("Its already streaming out. lets stop this and start on other device \n");
 
@@ -2143,19 +2175,9 @@ btrMgr_StartAudioStreamingOut (
         }
     }
 
-
     if (!isFound) {
         BTRMGRLOG_ERROR ("Failed to find this device in the paired devices list\n");
         return eBTRMgrFailure;
-    }
-
-    lenBtrCoreRet = BTRCore_GetDeviceTypeClass(ghBTRCoreHdl, ahBTRMgrDevHdl, &lenBTRCoreDevTy, &lenBTRCoreDevCl);
-    BTRMGRLOG_DEBUG ("Status = %d\t Device Type = %d\t Device Class = %x\n", lenBtrCoreRet, lenBTRCoreDevTy, lenBTRCoreDevCl);
-
-    if ((lenBTRCoreDevTy == enBTRCoreSpeakers) || (lenBTRCoreDevTy == enBTRCoreHeadSet)) {
-        MEMCPY_S(ProfileStr,sizeof(ProfileStr),BTRMGR_A2DP_SINK_PROFILE_ID,sizeof(BTRMGR_A2DP_SINK_PROFILE_ID));
-    } else if ((lenBTRCoreDevTy == enBTRCoreMobileAudioIn) || (lenBTRCoreDevTy == enBTRCorePCAudioIn)) {
-        MEMCPY_S(ProfileStr,sizeof(ProfileStr),BTRMGR_A2DP_SRC_PROFILE_ID,sizeof(BTRMGR_A2DP_SRC_PROFILE_ID));
     }
 
 
@@ -2236,7 +2258,7 @@ btrMgr_StartAudioStreamingOut (
                 lenBtrCoreRet = BTRCore_AcquireDeviceDataPath(ghBTRCoreHdl, listOfPDevices.devices[i].tDeviceId, enBTRCoreSpeakers, &deviceFD, &deviceReadMTU, &deviceWriteMTU, &deviceDelay);
                 if ((lenBtrCoreRet == enBTRCoreSuccess) && deviceWriteMTU) {
                     /* Now that you got the FD & Read/Write MTU, start casting the audio */
-                    if ((lenBtrMgrRet = btrMgr_StartCastingAudio(deviceFD, deviceWriteMTU, deviceDelay, lenBtrCoreDevOutMType, lpstBtrCoreDevOutMCodecInfo,listOfPDevices.devices[i].tDeviceId,ProfileStr)) == eBTRMgrSuccess) {
+                    if ((lenBtrMgrRet = btrMgr_StartCastingAudio(deviceFD, deviceWriteMTU, deviceDelay, lenBtrCoreDevOutMType, lpstBtrCoreDevOutMCodecInfo)) == eBTRMgrSuccess) {
                         ghBTRMgrDevHdlCurStreaming = listOfPDevices.devices[i].tDeviceId;
                         BTRMGRLOG_INFO("Streaming Started.. Enjoy the show..! :)\n");
 
@@ -2341,20 +2363,15 @@ btrMgr_AddPersistentEntry (
     BTRCore_GetAdapterAddr(ghBTRCoreHdl, aui8AdapterIdx, lui8adapterAddr);
 
     // Device connected add data from json file
-    BTRMGR_Profile_t btProfile;
-    strncpy(btProfile.adapterId, lui8adapterAddr, BTRMGR_NAME_LEN_MAX -1);
-    btProfile.adapterId[BTRMGR_NAME_LEN_MAX -1] = '\0';
-    strncpy(btProfile.profileId, apui8ProfileStr, BTRMGR_NAME_LEN_MAX -1);
-    btProfile.profileId[BTRMGR_NAME_LEN_MAX -1] = '\0'; //CID:136398 - Bufefr size warning
-    btProfile.deviceId  = ahBTRMgrDevHdl;
-    btProfile.isConnect = ai32DevConnected;
-    /* Setting it as -1 to avoid adding the volume param on persistent file during
-     * Pairing/Connection on first time. once after the connection was successful,
-     * through the MediaStatus callback volume will be updated.
-     */
-    btProfile.Volume = -1;
+    BTRMGR_Profile_t btPtofile;
+    strncpy(btPtofile.adapterId, lui8adapterAddr, BTRMGR_NAME_LEN_MAX -1);
+    btPtofile.adapterId[BTRMGR_NAME_LEN_MAX -1] = '\0';
+    strncpy(btPtofile.profileId, apui8ProfileStr, BTRMGR_NAME_LEN_MAX -1);
+    btPtofile.profileId[BTRMGR_NAME_LEN_MAX -1] = '\0'; //CID:136398 - Bufefr size warning
+    btPtofile.deviceId  = ahBTRMgrDevHdl;
+    btPtofile.isConnect = ai32DevConnected;
 
-    lenBtrMgrPiRet = BTRMgr_PI_AddProfile(ghBTRMgrPiHdl, &btProfile);
+    lenBtrMgrPiRet = BTRMgr_PI_AddProfile(ghBTRMgrPiHdl, &btPtofile);
     if(lenBtrMgrPiRet == eBTRMgrSuccess) {
         BTRMGRLOG_INFO ("Persistent File updated successfully\n");
     }
@@ -3868,6 +3885,7 @@ BTRMGR_UnpairDevice (
         }
     }
 
+
     if (enBTRCoreSuccess != BTRCore_UnPairDevice(ghBTRCoreHdl, ahBTRMgrDevHdl)) {
         BTRMGRLOG_ERROR ("Failed to unpair\n");
         lenBtrMgrResult = BTRMGR_RESULT_GENERIC_FAILURE;
@@ -3893,14 +3911,6 @@ BTRMGR_UnpairDevice (
         if (gfpcBBTRMgrEventOut) {
             gfpcBBTRMgrEventOut(lstEventMessage); /*  Post a callback */
         }
-    }
-
-
-    if ((lenBTRCoreDevTy == enBTRCoreSpeakers) || (lenBTRCoreDevTy == enBTRCoreHeadSet)) {
-            btrMgr_RemovePersistentEntry(aui8AdapterIdx, ahBTRMgrDevHdl, BTRMGR_A2DP_SINK_PROFILE_ID);
-    }
-    else if ((lenBTRCoreDevTy == enBTRCoreMobileAudioIn) || (lenBTRCoreDevTy == enBTRCorePCAudioIn)) {
-            btrMgr_RemovePersistentEntry(aui8AdapterIdx, ahBTRMgrDevHdl, BTRMGR_A2DP_SRC_PROFILE_ID);
     }
 
     /* Update the Paired Device List */
@@ -4086,14 +4096,7 @@ BTRMGR_DisconnectFromDevice (
     }
 
     if ((lenBTRCoreDevTy != enBTRCoreLE) && !btrMgr_IsDevConnected(ahBTRMgrDevHdl)) {
-        /* Updating the connection status in persistent entry, when bluetooth device is suddenly
-         * powered off.
-         */
-        if ((lenBTRCoreDevTy == enBTRCoreSpeakers) || (lenBTRCoreDevTy == enBTRCoreHeadSet)) {
-            btrMgr_SetLastConnectionStatus(aui8AdapterIdx, 0,ahBTRMgrDevHdl, BTRMGR_A2DP_SINK_PROFILE_ID);
-         } else if ((lenBTRCoreDevTy == enBTRCoreMobileAudioIn) || (lenBTRCoreDevTy == enBTRCorePCAudioIn)) {
-            btrMgr_SetLastConnectionStatus(aui8AdapterIdx, 0,ahBTRMgrDevHdl, BTRMGR_A2DP_SRC_PROFILE_ID);
-         }
+        BTRMGRLOG_ERROR ("No Device is connected at this time\n");
         btrMgr_PostCheckDiscoveryStatus(aui8AdapterIdx, lenBtrMgrDevOpType);
         return BTRMGR_RESULT_GENERIC_FAILURE;
     }
@@ -4155,6 +4158,12 @@ BTRMGR_DisconnectFromDevice (
                  break;
              }
         }
+        if ((lenBTRCoreDevTy == enBTRCoreSpeakers) || (lenBTRCoreDevTy == enBTRCoreHeadSet)) {
+            btrMgr_RemovePersistentEntry(aui8AdapterIdx, ahBTRMgrDevHdl, BTRMGR_A2DP_SINK_PROFILE_ID);
+        }
+        else if ((lenBTRCoreDevTy == enBTRCoreMobileAudioIn) || (lenBTRCoreDevTy == enBTRCorePCAudioIn)) {
+            btrMgr_RemovePersistentEntry(aui8AdapterIdx, ahBTRMgrDevHdl, BTRMGR_A2DP_SRC_PROFILE_ID);
+        }
     }
 
 
@@ -4175,6 +4184,12 @@ BTRMGR_DisconnectFromDevice (
         if (lenBtrCoreRet != enBTRCoreSuccess) {
             BTRMGRLOG_ERROR ("Failed to Disconnect from this device - Confirmed\n");
             lenBtrMgrResult = BTRMGR_RESULT_GENERIC_FAILURE;
+            if ((lenBTRCoreDevTy == enBTRCoreSpeakers) || (lenBTRCoreDevTy == enBTRCoreHeadSet)) {
+                btrMgr_AddPersistentEntry(aui8AdapterIdx, ahBTRMgrDevHdl, BTRMGR_A2DP_SINK_PROFILE_ID, 1);
+            }
+            else if ((lenBTRCoreDevTy == enBTRCoreMobileAudioIn) || (lenBTRCoreDevTy == enBTRCorePCAudioIn)) {
+                btrMgr_AddPersistentEntry(aui8AdapterIdx, ahBTRMgrDevHdl, BTRMGR_A2DP_SRC_PROFILE_ID, 1);
+            }
         }
         else {
             BTRMGRLOG_DEBUG ("Success Disconnect from this device - Confirmed\n");
@@ -4195,12 +4210,6 @@ BTRMGR_DisconnectFromDevice (
             }
             else {
                 btrMgr_SetDevConnected(ahBTRMgrDevHdl, 0);
-            }
-
-            if ((lenBTRCoreDevTy == enBTRCoreSpeakers) || (lenBTRCoreDevTy == enBTRCoreHeadSet)) {
-                btrMgr_SetLastConnectionStatus(aui8AdapterIdx, 0,ahBTRMgrDevHdl, BTRMGR_A2DP_SINK_PROFILE_ID);
-            } else if ((lenBTRCoreDevTy == enBTRCoreMobileAudioIn) || (lenBTRCoreDevTy == enBTRCorePCAudioIn)) {
-                btrMgr_SetLastConnectionStatus(aui8AdapterIdx, 0,ahBTRMgrDevHdl, BTRMGR_A2DP_SRC_PROFILE_ID);
             }
         }
     }
@@ -5243,11 +5252,7 @@ btrMgr_MediaControl (
                             lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_enmediaCtrlCmd     = BTRMGR_MEDIA_CTRL_VOLUMEUP;
                             BTRMGRLOG_TRACE (" Volume Up %d \n", ui8CurVolume);
 #ifdef RDKTV_PERSIST_VOLUME_SKY
-                            if ((aenBtrCoreDevTy == enBTRCoreSpeakers) || (aenBtrCoreDevTy == enBTRCoreHeadSet)) {
-                                btrMgr_SetLastVolume(aui8AdapterIdx, ui8CurVolume, ahBTRMgrDevHdl, BTRMGR_A2DP_SINK_PROFILE_ID);
-                            } else if ((aenBtrCoreDevTy == enBTRCoreMobileAudioIn) || (aenBtrCoreDevTy == enBTRCorePCAudioIn)) {
-                                btrMgr_SetLastVolume(aui8AdapterIdx, ui8CurVolume, ahBTRMgrDevHdl, BTRMGR_A2DP_SRC_PROFILE_ID);
-                            }
+                            btrMgr_SetLastVolume(0, ui8CurVolume);
 #endif
                         }
                     }
@@ -5285,11 +5290,7 @@ btrMgr_MediaControl (
                             lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_enmediaCtrlCmd   = BTRMGR_MEDIA_CTRL_VOLUMEDOWN;
                             BTRMGRLOG_TRACE (" Volume Down %d \n", ui8CurVolume);
 #ifdef RDKTV_PERSIST_VOLUME_SKY
-                            if ((aenBtrCoreDevTy == enBTRCoreSpeakers) || (aenBtrCoreDevTy == enBTRCoreHeadSet)) {
-                                btrMgr_SetLastVolume(aui8AdapterIdx, ui8CurVolume, ahBTRMgrDevHdl, BTRMGR_A2DP_SINK_PROFILE_ID);
-                            } else if ((aenBtrCoreDevTy == enBTRCoreMobileAudioIn) || (aenBtrCoreDevTy == enBTRCorePCAudioIn)) {
-                                btrMgr_SetLastVolume(aui8AdapterIdx, ui8CurVolume, ahBTRMgrDevHdl, BTRMGR_A2DP_SRC_PROFILE_ID);
-                            }
+                            btrMgr_SetLastVolume(0, ui8CurVolume);
 #endif
                         }
                     }
@@ -5306,7 +5307,7 @@ btrMgr_MediaControl (
                         lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_enmediaCtrlCmd   = BTRMGR_MEDIA_CTRL_MUTE;
                         BTRMGRLOG_TRACE (" Mute set success \n");
 #ifdef RDKTV_PERSIST_VOLUME_SKY
-                        btrMgr_SetLastMuteState(aui8AdapterIdx, TRUE);
+                        btrMgr_SetLastMuteState(0, TRUE);
 #endif
                     }
                 break;
@@ -5322,7 +5323,7 @@ btrMgr_MediaControl (
                         lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_enmediaCtrlCmd   = BTRMGR_MEDIA_CTRL_UNMUTE;
                         BTRMGRLOG_TRACE (" UnMute set success \n");
 #ifdef RDKTV_PERSIST_VOLUME_SKY
-                        btrMgr_SetLastMuteState(aui8AdapterIdx, FALSE);
+                        btrMgr_SetLastMuteState(0, FALSE);
 #endif
                     }
                 break;
@@ -5387,8 +5388,6 @@ BTRMGR_GetDeviceVolumeMute (
     enBTRCoreDeviceClass  lenBtrCoreDevCl       = enBTRCore_DC_Unknown;
     unsigned char         lui8CurVolume         = 0;
     gboolean              lbCurMute             = FALSE;
-    char                  profileStr[BTRMGR_MAX_STR_LEN] = {'\0'};
-
 
 #ifdef RDKTV_PERSIST_VOLUME_SKY
     unsigned char         lui8PersistedVolume = 0;
@@ -5419,14 +5418,8 @@ BTRMGR_GetDeviceVolumeMute (
     lenBtrCoreRet = BTRCore_GetDeviceTypeClass(ghBTRCoreHdl, ahBTRMgrDevHdl, &lenBtrCoreDevTy, &lenBtrCoreDevCl);
     BTRMGRLOG_DEBUG ("Status = %d\t Device Type = %d\t Device Class = %x\n", lenBtrCoreRet, lenBtrCoreDevTy, lenBtrCoreDevCl);
 
-    if ((lenBtrCoreDevTy == enBTRCoreSpeakers) || (lenBtrCoreDevTy == enBTRCoreHeadSet)) {
-        MEMCPY_S(profileStr,sizeof(profileStr),BTRMGR_A2DP_SINK_PROFILE_ID,sizeof(BTRMGR_A2DP_SINK_PROFILE_ID));
-    } else if ((lenBtrCoreDevTy == enBTRCoreMobileAudioIn) || (lenBtrCoreDevTy == enBTRCorePCAudioIn)) {
-        MEMCPY_S(profileStr,sizeof(profileStr),BTRMGR_A2DP_SRC_PROFILE_ID,sizeof(BTRMGR_A2DP_SRC_PROFILE_ID));
-    }
-
 #ifdef RDKTV_PERSIST_VOLUME_SKY
-    if ((lenBtrMgrPersistRet = btrMgr_GetLastVolume(0, &lui8PersistedVolume, ahBTRMgrDevHdl, profileStr)) == eBTRMgrSuccess) {
+    if ((lenBtrMgrPersistRet = btrMgr_GetLastVolume(0, &lui8PersistedVolume)) == eBTRMgrSuccess) {
         lui8CurVolume = lui8PersistedVolume;
     }
     else {
@@ -5511,12 +5504,7 @@ BTRMGR_SetDeviceVolumeMute (
     BTRMGRLOG_TRACE ("Status = %d\t Device Type = %d\t Device Class = %x\n", lenBtrCoreRet, lenBtrCoreDevTy, lenBtrCoreDevCl);
 
 #ifdef RDKTV_PERSIST_VOLUME_SKY
-    if ((lenBtrCoreDevTy == enBTRCoreSpeakers) || (lenBtrCoreDevTy == enBTRCoreHeadSet)) {
-        btrMgr_GetLastVolume(aui8AdapterIdx, &lui8Volume, ahBTRMgrDevHdl, BTRMGR_A2DP_SINK_PROFILE_ID);
-    } else if ((lenBtrCoreDevTy == enBTRCoreMobileAudioIn) || (lenBtrCoreDevTy == enBTRCorePCAudioIn)) {
-        btrMgr_GetLastVolume(aui8AdapterIdx, &lui8Volume, ahBTRMgrDevHdl, BTRMGR_A2DP_SRC_PROFILE_ID);
-    }
-
+    btrMgr_GetLastVolume(0, &lui8Volume);
     btrMgr_GetLastMuteState(0, &lbMuted);
 #endif
 
@@ -5543,13 +5531,8 @@ BTRMGR_SetDeviceVolumeMute (
     }
 
 #ifdef RDKTV_PERSIST_VOLUME_SKY
-    if (lenBtrMgrRet == eBTRMgrSuccess) {
-        if ((lenBtrCoreDevTy == enBTRCoreSpeakers) || (lenBtrCoreDevTy == enBTRCoreHeadSet)) {
-            btrMgr_SetLastVolume(aui8AdapterIdx, aui8Volume, ahBTRMgrDevHdl, BTRMGR_A2DP_SINK_PROFILE_ID);
-        } else if ((lenBtrCoreDevTy == enBTRCoreMobileAudioIn) || (lenBtrCoreDevTy == enBTRCorePCAudioIn)) {
-            btrMgr_SetLastVolume(aui8AdapterIdx, aui8Volume, ahBTRMgrDevHdl, BTRMGR_A2DP_SRC_PROFILE_ID);
-        }
-    }
+    if (lenBtrMgrRet == eBTRMgrSuccess)
+        btrMgr_SetLastVolume(0, aui8Volume);
 #endif
 
     abMuted = aui8Mute ? TRUE : FALSE;
@@ -5559,7 +5542,7 @@ BTRMGR_SetDeviceVolumeMute (
     }
     else {
 #ifdef RDKTV_PERSIST_VOLUME_SKY
-        btrMgr_SetLastMuteState(aui8AdapterIdx, abMuted);
+        btrMgr_SetLastMuteState(0, abMuted);
 #endif
     }
 
@@ -6084,39 +6067,13 @@ BTRMGR_SetLimitBeaconDetection (
     return BTRMGR_RESULT_SUCCESS;
 }
 
-static eBTRMgrRet
-btrMgr_SetLastConnectionStatus (
-    unsigned char   aui8AdapterIdx,
-    int   ConStatus,
-    BTRMgrDeviceHandle deviceID,
-    const char *ProfileStr
-) {
-   if ((aui8AdapterIdx > btrMgr_GetAdapterCnt())) {
-        BTRMGRLOG_ERROR ("Input is invalid\n");
-        return eBTRMgrFailInArg;
-    }
-
-    BTRMGR_ConStatus_PersistentData_t ConPersistentData;
-    ConPersistentData.ConStatus = ConStatus;
-
-    if (BTRMgr_PI_SetConnectionStatus(&ConPersistentData,ProfileStr,deviceID) == eBTRMgrFailure) {
-        BTRMGRLOG_ERROR ("Failed to set con status from json.\n");
-        return eBTRMgrFailure;
-    }
-
-    BTRMGRLOG_TRACE ("set conn status %d.\n",ConStatus);
-    return eBTRMgrSuccess;
-
-}
-
 #ifdef RDKTV_PERSIST_VOLUME_SKY
 static eBTRMgrRet
 btrMgr_SetLastVolume (
     unsigned char   aui8AdapterIdx,
-    unsigned char   volume,
-    BTRMgrDeviceHandle deviceID,
-    const char *ProfileStr
+    unsigned char   volume
 ) {
+
     if ((aui8AdapterIdx > btrMgr_GetAdapterCnt())) {
         BTRMGRLOG_ERROR ("Input is invalid\n");
         return eBTRMgrFailInArg;
@@ -6124,7 +6081,7 @@ btrMgr_SetLastVolume (
 
     BTRMGR_Volume_PersistentData_t VolumePersistentData;
     VolumePersistentData.Volume =  volume;
-    if (BTRMgr_PI_SetVolume(&VolumePersistentData,ProfileStr,deviceID) == eBTRMgrFailure) {
+    if (BTRMgr_PI_SetVolume(&VolumePersistentData) == eBTRMgrFailure) {
         BTRMGRLOG_ERROR ("Failed to set volume from json.\n");
         return eBTRMgrFailure;
     }
@@ -6136,9 +6093,7 @@ btrMgr_SetLastVolume (
 static eBTRMgrRet
 btrMgr_GetLastVolume (
     unsigned char   aui8AdapterIdx,
-    unsigned char   *pVolume,
-    BTRMgrDeviceHandle deviceID,
-    const char *ProfileStr
+    unsigned char   *pVolume
 ) {
 
     if ((aui8AdapterIdx > btrMgr_GetAdapterCnt()) || !(pVolume)) {
@@ -6147,7 +6102,7 @@ btrMgr_GetLastVolume (
     }
 
     BTRMGR_Volume_PersistentData_t VolumePersistentData;
-    if (BTRMgr_PI_GetVolume(&VolumePersistentData,ProfileStr,deviceID) == eBTRMgrFailure) {
+    if (BTRMgr_PI_GetVolume(&VolumePersistentData) == eBTRMgrFailure) {
         BTRMGRLOG_INFO ("Failed to get volume detection from json.\n");
         return eBTRMgrFailure;
     }
@@ -7868,8 +7823,6 @@ btrMgr_MediaStatusCb (
 ) {
     enBTRCoreRet            lenBtrCoreRet   = enBTRCoreSuccess;
     BTRMGR_EventMessage_t   lstEventMessage;
-    enBTRCoreDeviceType     lenBTRCoreDevTy = enBTRCoreUnknown;
-    enBTRCoreDeviceClass    lenBTRCoreDevCl = enBTRCore_DC_Unknown;
 
     MEMSET_S(&lstEventMessage, sizeof(lstEventMessage), 0, sizeof(lstEventMessage));
 
@@ -7961,25 +7914,15 @@ btrMgr_MediaStatusCb (
                 gboolean        lbMuted = FALSE;
                 unsigned char   lui8Volume = BTRMGR_SO_MAX_VOLUME - 1;
 
-                lenBtrCoreRet = BTRCore_GetDeviceTypeClass(ghBTRCoreHdl, mediaStatusCB->deviceId, &lenBTRCoreDevTy, &lenBTRCoreDevCl);
-                BTRMGRLOG_DEBUG ("Status = %d\t Device Type = %d\t Device Class = %x\n", lenBtrCoreRet, lenBTRCoreDevTy, lenBTRCoreDevCl);
 #ifdef RDKTV_PERSIST_VOLUME_SKY
-                if ((lenBTRCoreDevTy == enBTRCoreSpeakers) || (lenBTRCoreDevTy == enBTRCoreHeadSet)) {
-                    if (btrMgr_GetLastVolume(0, &lui8Volume,mediaStatusCB->deviceId,BTRMGR_A2DP_SINK_PROFILE_ID) == eBTRMgrSuccess) {
-                    }
+                if (btrMgr_GetLastVolume(0, &lui8Volume) == eBTRMgrSuccess) {
+                }
 
-                    if (btrMgr_SetLastVolume(0, mediaStatus->m_mediaPlayerVolume,mediaStatusCB->deviceId,BTRMGR_A2DP_SINK_PROFILE_ID) == eBTRMgrSuccess) {
-                    }
-                } else if ((lenBTRCoreDevTy == enBTRCoreMobileAudioIn) || (lenBTRCoreDevTy == enBTRCorePCAudioIn)) {
-                    if (btrMgr_GetLastVolume(0, &lui8Volume,mediaStatusCB->deviceId,BTRMGR_A2DP_SRC_PROFILE_ID) == eBTRMgrSuccess) {
-                    }
+                if (btrMgr_GetLastMuteState(0, &lbMuted) == eBTRMgrSuccess) {
+                }
 
-                    if (btrMgr_SetLastVolume(0, mediaStatus->m_mediaPlayerVolume,mediaStatusCB->deviceId,BTRMGR_A2DP_SRC_PROFILE_ID) == eBTRMgrSuccess) {
-                    }
-               }
-
-               if (btrMgr_GetLastMuteState(0, &lbMuted) == eBTRMgrSuccess) {
-               }
+                if (btrMgr_SetLastVolume(0, mediaStatus->m_mediaPlayerVolume) == eBTRMgrSuccess) {
+                }
 #endif
                 lstEventMessage.m_eventType = BTRMGR_EVENT_DEVICE_MEDIA_STATUS;
                 lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_ui8mediaDevVolume = mediaStatus->m_mediaPlayerVolume;

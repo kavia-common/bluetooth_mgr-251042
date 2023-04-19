@@ -52,7 +52,6 @@ typedef void* tBTRMgrPIHdl;
 typedef struct _stBTRMgrPersistDevice {
     unsigned long long deviceId;
     int isConnected;
-    int Volume;
 } stBTRMgrPersistDevice;
 
 typedef struct _stBTRMgrPersistProfile {
@@ -75,10 +74,6 @@ typedef struct _BTRMGR_Mute_PersistentData_t {
 } BTRMGR_Mute_PersistentData_t;
 #endif
 
-typedef struct _BTRMGR_ConStatus_PersistentData_t {
-    int ConStatus;
-} BTRMGR_ConStatus_PersistentData_t;
-
 typedef struct _BTRMGR_PersistentData_t {
     char adapterId[BTRMGR_NAME_LEN_MAX];
     unsigned short numOfProfiles;
@@ -92,15 +87,13 @@ typedef struct _BTRMGR_Profile_t {
     char profileId[BTRMGR_NAME_LEN_MAX];
     unsigned long long deviceId;
     int isConnect;
-    int Volume;
 } BTRMGR_Profile_t;
 
 eBTRMgrRet BTRMgr_PI_GetLEBeaconLimitingStatus (BTRMGR_Beacon_PersistentData_t*    persistentData);
 eBTRMgrRet BTRMgr_PI_SetLEBeaconLimitingStatus (BTRMGR_Beacon_PersistentData_t*    persistentData);
-eBTRMgrRet BTRMgr_PI_SetConnectionStatus (BTRMGR_ConStatus_PersistentData_t*    persistentData,const char *ProfileStr,unsigned long long int deviceID);
 #ifdef RDKTV_PERSIST_VOLUME_SKY
-eBTRMgrRet BTRMgr_PI_GetVolume (BTRMGR_Volume_PersistentData_t*    persistentData,const char *ProfileStr,unsigned long long int deviceID);
-eBTRMgrRet BTRMgr_PI_SetVolume (BTRMGR_Volume_PersistentData_t*    persistentData,const char *ProfileStr,unsigned long long int deviceID);
+eBTRMgrRet BTRMgr_PI_GetVolume (BTRMGR_Volume_PersistentData_t*    persistentData);
+eBTRMgrRet BTRMgr_PI_SetVolume (BTRMGR_Volume_PersistentData_t*    persistentData);
 eBTRMgrRet BTRMgr_PI_GetMute (BTRMGR_Mute_PersistentData_t*    persistentData);
 eBTRMgrRet BTRMgr_PI_SetMute (BTRMGR_Mute_PersistentData_t*    persistentData);
 #endif
