@@ -78,6 +78,7 @@
 #define BTRMGR_BATTERY_START_NOTIFY_TIME_INTERVAL   20
 #define MAX_FIRMWARE_FILES                          5
 
+#define BTMGR_FLUSH_TIMEOUT_INTERVAL_MS 100
 
 typedef enum _BTRMGR_DiscoveryState_t {
     BTRMGR_DISCOVERY_ST_UNKNOWN,
@@ -2435,7 +2436,7 @@ btrMgr_StartAudioStreamingOut (
                         ghBTRMgrDevHdlCurStreaming = listOfPDevices.devices[i].tDeviceId;
                         BTRMGRLOG_INFO("Streaming Started.. Enjoy the show..! :)\n");
 
-                        if (BTRCore_SetDeviceDataAckTimeout(ghBTRCoreHdl, 100) != enBTRCoreSuccess) {
+                        if (BTRCore_SetDeviceDataAckTimeout(ghBTRCoreHdl, BTMGR_FLUSH_TIMEOUT_INTERVAL_MS) != enBTRCoreSuccess) {
                             BTRMGRLOG_WARN ("Failed to set timeout for Audio drop. EXPECT AV SYNC ISSUES!\n");
                         }
                     }
