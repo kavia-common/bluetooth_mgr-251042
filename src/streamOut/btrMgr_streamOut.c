@@ -30,6 +30,7 @@
 /* System Headers */
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
 
 /* Ext lib Headers */
 #include <glib.h>
@@ -474,7 +475,7 @@ BTRMgr_SO_GetEstimatedInABufSize (
         pstBtrMgrSoOutSbcInfo = (stBTRMgrSBCInfo*)(apstBtrMgrSoOutASettings->pstBtrMgrOutCodecInfo);
         lui16OutFrameLen    = pstBtrMgrSoOutSbcInfo->ui16SbcFrameLen;
         lui16OutBitrateKbps = pstBtrMgrSoOutSbcInfo->ui16SbcBitrate;
-        lui16OutMtu         = apstBtrMgrSoOutASettings->i32BtrMgrDevMtu;
+        lui16OutMtu         = floor(apstBtrMgrSoOutASettings->i32BtrMgrDevMtu/lui16OutFrameLen) * lui16OutFrameLen;
     }
 
     
@@ -483,9 +484,8 @@ BTRMgr_SO_GetEstimatedInABufSize (
     }
 
 
-    lui16OutMtu = lui16OutMtu - 20; // 12 byte RTP packet + 8 byte UDP - (54 Byte - 12 byte RTP packet + 8 byte UDP + 20 byte IP + 18 byte Ethernet headers)
     lui32OutByteRate = (lui16OutBitrateKbps * 1024) / 8;
-    lfOutMtuTimemSec = (lui16OutMtu * 1000.0) / lui32OutByteRate;
+    lfOutMtuTimemSec = (lui16OutMtu * 1024.0) / lui32OutByteRate;
     lui32InByteRate  = (lui32InBitsPerSample/8) * lui32InNumAChan * lui32InSamplingFreq;
     apstBtrMgrSoInASettings->i32BtrMgrInBufMaxSize = (lui32InByteRate * lfOutMtuTimemSec)/1000;
 
@@ -534,6 +534,7 @@ BTRMgr_SO_Start (
     unsigned char   lui8SbcBlockLength  = 0;
     unsigned char   lui8SbcMinBitpool   = 0; 
     unsigned char   lui8SbcMaxBitpool   = 0; 
+    unsigned short  lui16SbcFrameLen    = 0;
 
 
 #ifdef USE_GST1
@@ -566,6 +567,7 @@ BTRMgr_SO_Start (
         lui8SbcBlockLength = pstBtrMgrSoOutSbcInfo->ui8SbcBlockLength;
         lui8SbcMinBitpool  = pstBtrMgrSoOutSbcInfo->ui8SbcMinBitpool;
         lui8SbcMaxBitpool  = pstBtrMgrSoOutSbcInfo->ui8SbcMaxBitpool;
+        lui16SbcFrameLen   = pstBtrMgrSoOutSbcInfo->ui16SbcFrameLen;
     }
 
 
@@ -702,6 +704,7 @@ BTRMgr_SO_Start (
                                                 lui8SbcBlockLength,
                                                 lui8SbcMinBitpool,
                                                 lui8SbcMaxBitpool,
+                                                lui16SbcFrameLen,
                                                 apstBtrMgrSoOutASettings->i32BtrMgrDevFd,
                                                 apstBtrMgrSoOutASettings->i32BtrMgrDevMtu)) != eBTRMgrSOGstSuccess) {
         BTRMGRLOG_ERROR("Return Status = %d\n", leBtrMgrSoGstRet);

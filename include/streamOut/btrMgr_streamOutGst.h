@@ -114,7 +114,7 @@ eBTRMgrSOGstRet BTRMgr_SO_GstDeInit (tBTRMgrSoGstHdl hBTRMgrSoGstHdl);
  * @param[in]  aui8SbcBlockLength         Blocks.
  * @param[in]  aui8SbcMinBitpool          Min bit pool.
  * @param[in]  aui8SbcMaxBitpool          Max bit pool.
- * @param[in]  ai32InBufMaxSize           Maximum buffer size.
+ * @param[in]  aui16SbcFrameLength        Frame length.
  * @param[in]  ai32BTDevFd                Input file descriptor.
  * @param[in]  ai32BTDevMTU               Block size to  read.
  *
@@ -134,6 +134,7 @@ eBTRMgrSOGstRet BTRMgr_SO_GstStart (tBTRMgrSoGstHdl hBTRMgrSoGstHdl,
                                     unsigned char aui8SbcBlockLength,
                                     unsigned char aui8SbcMinBitpool,
                                     unsigned char aui8SbcMaxBitpool,
+                                    unsigned short aui16SbcFrameLength,
                                     int ai32BTDevFd,
                                     int ai32BTDevMTU);
 

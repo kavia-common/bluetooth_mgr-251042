@@ -185,7 +185,7 @@ sendSBCFileOverBT (
 
         // write bluetooth
         if (timeout > 0) {
-            if (fread (encoded_buf, 1, bytesToSend, sbcFilePtr) != 1) {
+            if (fread (encoded_buf, bytesToSend, 1, sbcFilePtr) != 1) {
                 fprintf (stderr, "reading on encoded_buf failed..\n");
             }
             if (write(fd, encoded_buf, bytesToSend)) {
@@ -372,6 +372,7 @@ main (
     int myadapter = 0;
     int bfound;
     int i;
+    char lpcBtVersion[BTRCORE_STR_LEN] = {'\0'};
 
     char *sbcEncodedFileName = NULL;
     
@@ -388,6 +389,12 @@ main (
 
     //call the BTRCore_init...eventually everything goes after this...
     BTRCore_Init(&lhBTRCore);
+
+    if (enBTRCoreSuccess != BTRCore_GetVersionInfo(lhBTRCore, lpcBtVersion)) {
+        printf ("BTR Bluetooth Version: FAILED\n");
+    }
+    printf("BTR Bluetooth Version: %s\n", lpcBtVersion);
+
 
     //Init the adapter
     lstBTRCoreAdapter.bFirstAvailable = TRUE;
@@ -1411,8 +1418,8 @@ doDataCapture (
         if (inFileBytesLeft < inBufSize)
             inBytesToEncode = inFileBytesLeft;
 
-        if (fread (inDataBuf, 1, inBytesToEncode, inFileFp) != 1) {
-            fprintf(stderr, "BTRMgr_SO_SendBuffer - FAILED\n");
+        if (fread (inDataBuf, inBytesToEncode, 1, inFileFp) != 1) {
+            fprintf(stderr, "BTRMgr_SO_SendBuffer - fread - FAILED\n");
         }
       
         if (eBTRMgrSuccess != BTRMgr_SO_SendBuffer(hBTRMgrSoHdl, inDataBuf, inBytesToEncode)) {
@@ -1428,8 +1435,11 @@ doDataCapture (
 
 
         if (sleepTime > processingTime) {
+#if 0
+            // Forced rate control to send data at a required interval. Default- disabled
             //printf("inBytesToEncode = %d sleeptime = %lu Processing =%lu\n", inBytesToEncode, sleepTime - processingTime, processingTime);
             usleep(sleepTime - processingTime);
+#endif
         }
         else {
             printf("inBytesToEncode = %d sleeptime = 0 Processing =%lu\n", inBytesToEncode, processingTime);
@@ -1676,7 +1686,7 @@ streamOutTestMainAlternate (
         printf("inBytesToEncode = %d sleeptime = %lf Processing =%lu\n", inBytesToEncode, (inBytesToEncode * 1000000.0/192000.0) - 1666.666667, currTime - prevTime);
         prevTime = currTime;
 
-        fread (inDataBuf, 1, inBytesToEncode, inFileFp);
+        fread (inDataBuf, inBytesToEncode, 1, inFileFp);
 
         if (eBTRMgrSuccess != BTRMgr_SO_SendBuffer(hBTRMgrSoHdl, inDataBuf, inBytesToEncode)) {
             fprintf(stderr, "BTRMgr_SO_SendBuffer - FAILED\n");

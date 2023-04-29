@@ -52,7 +52,7 @@
 /* Local defines */
 #define BTRMGR_SLEEP_TIMEOUT_MS             1   // Suspend execution of thread. Keep as minimal as possible
 #define BTRMGR_WAIT_TIMEOUT_MS              2   // Use for blocking operations
-#define BTRMGR_MAX_INTERNAL_QUEUE_ELEMENTS  8   // Number of blocks in the internal queue
+#define BTRMGR_MAX_INTERNAL_QUEUE_ELEMENTS 10   // Number of blocks in the internal queue
 #define BTRMGR_INPUT_BUF_INTERVAL_THRES_CNT 4   // Number of buffer threshold based on input buffer interval
 
 #define GST_ELEMENT_GET_STATE_RETRY_CNT_MAX 5
@@ -61,6 +61,9 @@
 
 #define BTRMGR_SBC_ALLOCATION_SNR           (1 << 1)    // Has to match with a2dp-codecs.h
 #define BTRMGR_SBC_ALLOCATION_LOUDNESS      1           // Need a better way to pass/map this from the upper layers
+
+#define BTMGR_TIMEOUT_SEND_EMPTY_BUFFERS 100
+
 
 /* Local Types & Typedefs */
 typedef struct _stBTRMgrSOGst {
@@ -100,6 +103,7 @@ typedef struct _stBTRMgrSOGst {
     GMutex       pipelineDataMutex;
     gboolean     bPipelineError;
     gboolean     bIsInputPaused;
+    gboolean     bPipelineReady;
 } stBTRMgrSOGst;
 
 
@@ -151,6 +155,14 @@ btrMgr_SO_validateStateWithTimeout (
         return gst_current;
 }
 
+static gboolean btrMgr_SO_GstReadyForData(gpointer user_data)
+{
+    stBTRMgrSOGst*  pstBtrMgrSoGst = (stBTRMgrSOGst*) user_data;
+    g_mutex_lock(&pstBtrMgrSoGst->pipelineDataMutex);
+    pstBtrMgrSoGst->bPipelineReady = true;
+    g_mutex_unlock(&pstBtrMgrSoGst->pipelineDataMutex);
+    return G_SOURCE_REMOVE;
+}
 
 /* Local Op Threads */
 static gpointer
@@ -562,6 +574,7 @@ BTRMgr_SO_GstStart (
     unsigned char   aui8SbcBlockLength,
     unsigned char   aui8SbcMinBitpool,
     unsigned char   aui8SbcMaxBitpool,
+    unsigned short  aui16SbcFrameLength,
     int             ai32BTDevFd,
     int             ai32BTDevMTU
 ) {
@@ -654,8 +667,17 @@ BTRMgr_SO_GstStart (
 #if 0
     g_object_set (appsrc, "do-timestamp", 1, NULL);
 #endif
-    g_object_set (appsrc, "min-percent", 16, NULL);
-    g_object_set (appsrc, "min-latency", GST_USECOND * (ai32InBufMaxSize * 1000)/((ai32InRate/1000.0) * (lui32InBitsPSample/8) * ai32InChannels), NULL);
+
+    g_object_set (appsrc, "min-percent", 40, NULL);
+
+    unsigned int lui32InBufMaxSize = GST_USECOND * ai32InBufMaxSize * 1000;
+    unsigned int lui32InBitsPSampleInChannels = (lui32InBitsPSample/8) * ai32InChannels;
+    unsigned int lui32InRate = ai32InRate/1000;
+    unsigned int lui32MinFrames = floor(ai32BTDevMTU/aui16SbcFrameLength);
+    unsigned int lui32RtpMtu = (lui32MinFrames * aui16SbcFrameLength) + 13; // 8 byte header - BT HCI Packet ( 4 byte ACL Header [ 4 byte L2CAP Header { 12 byte RTP Packet < 1 byte SBC header > } ] )
+
+    g_object_set (appsrc, "min-latency", lui32InBufMaxSize/(lui32InRate * lui32InBitsPSampleInChannels), NULL);
+
     g_object_set (appsrc, "stream-type", GST_APP_STREAM_TYPE_STREAM, NULL);
     g_object_set (appsrc, "format", GST_FORMAT_TIME, NULL);
 
@@ -663,12 +685,15 @@ BTRMgr_SO_GstStart (
 
     g_object_set (aecapsfilter, "caps", audEncSrcCaps, NULL);
 
-    g_object_set (rtpaudpay, "mtu", ai32BTDevMTU, NULL);
-    g_object_set (rtpaudpay, "min-frames", -1, NULL);
+    g_object_set (rtpaudpay, "mtu", lui32RtpMtu, NULL);
+    g_object_set (rtpaudpay, "min-frames", lui32MinFrames, NULL);
+    g_object_set (rtpaudpay, "ssrc", 1, NULL);
+    g_object_set (rtpaudpay, "seqnum-offset", 0, NULL);
+    g_object_set (rtpaudpay, "timestamp-offset", 1, NULL);
     g_object_set (rtpaudpay, "perfect-rtptime", 1, NULL);
 
     g_object_set (fdsink, "fd", ai32BTDevFd, NULL);
-    g_object_set (fdsink, "sync", FALSE, NULL);
+    g_object_set (fdsink, "sync", TRUE, NULL);
 
 
     gst_caps_unref(audEncSrcCaps);
@@ -715,6 +740,17 @@ BTRMgr_SO_GstStart (
         }
 
         g_source_unref(source);
+
+        //This timeout ensures that all streams start after at least BTMGR_TIMEOUT_SEND_EMPTY_BUFFERS ms
+        pstBtrMgrSoGst->bPipelineReady = false;
+        BTRMGRLOG_INFO("Not sending audio data for %d ms\n", BTMGR_TIMEOUT_SEND_EMPTY_BUFFERS);
+        GSource* pipelineReadySource = g_timeout_source_new(BTMGR_TIMEOUT_SEND_EMPTY_BUFFERS);
+        g_source_set_priority(pipelineReadySource, G_PRIORITY_DEFAULT);
+        g_source_set_callback(pipelineReadySource, (GSourceFunc) btrMgr_SO_GstReadyForData, pstBtrMgrSoGst, NULL);
+
+        g_source_attach(pipelineReadySource, pstBtrMgrSoGst->pContext);
+
+        g_source_unref(pipelineReadySource);
     }
 #endif
 
@@ -989,6 +1025,15 @@ BTRMgr_SO_GstSendBuffer (
     }
 
 #if !(ENABLE_MAIN_LOOP_CONTEXT)
+    g_mutex_lock(&pstBtrMgrSoGst->pipelineDataMutex);
+    if (!pstBtrMgrSoGst->bPipelineReady)
+    {
+        BTRMGRLOG_DEBUG("Pipeline not yet ready, not sending data\n");
+        g_mutex_unlock(&pstBtrMgrSoGst->pipelineDataMutex);
+        return eBTRMgrSOGstSuccess;
+    }
+    g_mutex_unlock(&pstBtrMgrSoGst->pipelineDataMutex);
+
     pstBtrMgrSoGst->bIsInputPaused  = FALSE;
     if (pstBtrMgrSoGst->emptyBufPushId && pstBtrMgrSoGst->pContext) {
         BTRMGRLOG_WARN ("SO Empty Cb GSource Destroy - %d Context - %p\n", pstBtrMgrSoGst->emptyBufPushId, pstBtrMgrSoGst->pContext);
@@ -1059,7 +1104,7 @@ btrMgr_SO_GstSendBuffer (                   /* TODO: Move whole function to stat
 
         GST_BUFFER_OFFSET (gstBuf)      = pstBtrMgrSoGst->inBufOffset;
         pstBtrMgrSoGst->inBufOffset    += pstBtrMgrSoGst->i32InBufMaxSize;
-        GST_BUFFER_OFFSET_END (gstBuf)  = pstBtrMgrSoGst->inBufOffset - 1;
+        GST_BUFFER_OFFSET_END (gstBuf)  = pstBtrMgrSoGst->inBufOffset;
 
         gst_buffer_unmap (gstBuf, &gstBufMap);
 
@@ -1091,7 +1136,7 @@ btrMgr_SO_GstSendBuffer (                   /* TODO: Move whole function to stat
 
         GST_BUFFER_OFFSET (gstBuf)      = pstBtrMgrSoGst->inBufOffset;
         pstBtrMgrSoGst->inBufOffset    += aiInBufSize;
-        GST_BUFFER_OFFSET_END (gstBuf)  = pstBtrMgrSoGst->inBufOffset - 1;
+        GST_BUFFER_OFFSET_END (gstBuf)  = pstBtrMgrSoGst->inBufOffset;
 
         gst_buffer_unmap (gstBuf, &gstBufMap);
 
