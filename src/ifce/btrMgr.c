@@ -2204,6 +2204,19 @@ btrMgr_ConnectToDevice (
                 BTRMGRLOG_ERROR ("Failed to Connect to this device - Confirmed - %llu\n", ahBTRMgrDevHdl);
                 lenBtrMgrRet = eBTRMgrFailure;
 
+                if (lenBTRCoreDeviceType == enBTRCoreHID) {
+                    BTRMGR_EventMessage_t lstEventMessage;
+                    MEMSET_S(&lstEventMessage, sizeof(lstEventMessage), 0, sizeof(lstEventMessage));
+
+                    lstEventMessage.m_adapterIndex  = aui8AdapterIdx;
+                    lstEventMessage.m_eventType     = BTRMGR_EVENT_DEVICE_CONNECTION_FAILED;
+                    MEMCPY_S(&lstEventMessage.m_pairedDevice, sizeof(BTRMGR_PairedDevices_t), &gListOfPairedDevices.m_deviceProperty[i32PairDevIdx], sizeof(BTRMGR_PairedDevices_t));
+
+                    if (gfpcBBTRMgrEventOut) {
+                        gfpcBBTRMgrEventOut(lstEventMessage); /*  Post a callback */
+                    }
+                }
+
                 if (BTRCore_DisconnectDevice (ghBTRCoreHdl, ahBTRMgrDevHdl, lenBTRCoreDeviceType) != enBTRCoreSuccess) {
                     BTRMGRLOG_ERROR ("Failed to Disconnect - %llu\n", ahBTRMgrDevHdl);
                 }
@@ -7787,6 +7800,28 @@ btrMgr_DeviceStatusCb (
                         }
                     }
                     btrMgr_PostCheckDiscoveryStatus (0, BTRMGR_DEVICE_OP_TYPE_AUDIO_OUTPUT);
+                }
+                else if ((BTRMGR_DEVICE_TYPE_HID == lstEventMessage.m_pairedDevice.m_deviceType) ||
+                         (BTRMGR_DEVICE_TYPE_HID_GAMEPAD == lstEventMessage.m_pairedDevice.m_deviceType)) {
+                    if (gfpcBBTRMgrEventOut) {
+                        gfpcBBTRMgrEventOut(lstEventMessage);    /* Post a callback */
+                    }
+                    btrMgr_SetDevConnected(lstEventMessage.m_pairedDevice.m_deviceHandle, 0);
+                }
+#ifdef LE_MODE
+                else if (lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_XBB) {
+                   BTRMGRLOG_INFO("Battery device connection lost ....\n");
+                   gXbbConnected = FALSE;
+                }
+#endif
+                else if (lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_SMARTPHONE ||
+                         lstEventMessage.m_pairedDevice.m_deviceType == BTRMGR_DEVICE_TYPE_TABLET) {
+                    /* Stop the playback which already stopped internally but to free up the memory */
+                    if ((ghBTRMgrDevHdlCurStreaming != 0) && (ghBTRMgrDevHdlCurStreaming == p_StatusCB->deviceId)) {
+                        btrMgr_SetLastConnectionStatus(0, 0,lstEventMessage.m_pairedDevice.m_deviceHandle, BTRMGR_A2DP_SRC_PROFILE_ID);
+                        BTRMGR_StopAudioStreamingIn(0, ghBTRMgrDevHdlCurStreaming);
+                        ghBTRMgrDevHdlLastConnected = 0;
+                    }
                 }
             }
             gIsUserInitiated = 0;
