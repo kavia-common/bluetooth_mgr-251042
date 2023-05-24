@@ -5027,7 +5027,8 @@ BTRMGR_StartAudioStreamingOut_StartUp (
                         }
 
                         if ((lenBtrMgrResult == BTRMGR_RESULT_GENERIC_FAILURE) ||
-                             !strncmp(lPropValue, BTRMGR_SYS_DIAG_PWRST_ON, strlen(BTRMGR_SYS_DIAG_PWRST_ON))) {
+                           (!strncmp(lPropValue, BTRMGR_SYS_DIAG_PWRST_ON, strlen(BTRMGR_SYS_DIAG_PWRST_ON)) &&
+                           (gIsAudOutStartupInProgress != BTRMGR_STARTUP_AUD_COMPLETED))) {
                             BTRMGRLOG_INFO ("Streaming to Device  = %lld\n", lDeviceHandle);
                             if (btrMgr_StartAudioStreamingOut(0, lDeviceHandle, aenBTRMgrDevConT, 1, 1, 1) != eBTRMgrSuccess) {
                                 BTRMGRLOG_ERROR ("btrMgr_StartAudioStreamingOut - Failure\n");
