@@ -44,8 +44,10 @@ static int getUserSelection (void)
     if (cliDisabled)
     {
        printf("Enter a choice...\n");
-       scanf("%d", &mychoice);
-       getchar();//to catch newline
+       if (scanf("%d", &mychoice)) {
+       }
+       if (getchar() != EOF) {
+       }   //to catch newline
     }
    /* else
     {
@@ -65,8 +67,10 @@ static BTRMgrDeviceHandle getDeviceSelection(void)
     if (cliDisabled)
     {
        printf("Enter a choice...\n");
-       scanf("%llu", &mychoice);
-       getchar();//to catch newline
+       if (scanf("%llu", &mychoice)) {
+       }
+       if (getchar() != EOF) {
+       }   //to catch newline
     }
    /* else
     {

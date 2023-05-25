@@ -2502,8 +2502,8 @@ btrMgr_StartAudioStreamingOut (
         } else {
             lstEventMessage.m_pairedDevice.m_isLowEnergyDevice = 0;
         }
-        strncpy(lstEventMessage.m_pairedDevice.m_name, listOfPDevices.devices[i].pcDeviceName, BTRMGR_NAME_LEN_MAX);
-        strncpy(lstEventMessage.m_pairedDevice.m_deviceAddress, listOfPDevices.devices[i].pcDeviceAddress, BTRMGR_NAME_LEN_MAX);
+        strncpy(lstEventMessage.m_pairedDevice.m_name, listOfPDevices.devices[i].pcDeviceName, BTRMGR_NAME_LEN_MAX - 1);
+        strncpy(lstEventMessage.m_pairedDevice.m_deviceAddress, listOfPDevices.devices[i].pcDeviceAddress, BTRMGR_NAME_LEN_MAX - 1);
 
         if (lenBtrMgrRet == eBTRMgrSuccess) {
             lstEventMessage.m_eventType = BTRMGR_EVENT_DEVICE_CONNECTION_COMPLETE;
@@ -6050,11 +6050,11 @@ BTRMGR_SetDeviceVolumeMute (
         lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_ui8mediaDevVolume = aui8Volume;
         lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_ui8mediaDevMute   = aui8Mute;
 
-        if ((abMuted != lbMuted) && abMuted) {
+        if (abMuted && (abMuted != lbMuted)) {
             lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_enmediaCtrlCmd = BTRMGR_MEDIA_CTRL_MUTE;
             BTRMGRLOG_INFO ("Device Mute status changed, Set to Mute\n");
         }
-        else if ((abMuted != lbMuted) && !abMuted) {
+        else if (!abMuted && (abMuted != lbMuted)) {
             lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_enmediaCtrlCmd = BTRMGR_MEDIA_CTRL_UNMUTE;
             BTRMGRLOG_INFO ("Device Mute status changed, Set to Unmute\n");
         }
@@ -6849,8 +6849,8 @@ BTRMGR_LE_StartAdvertisement (
     unsigned short lManfId = 0;
     unsigned char laDeviceDetails[BTRMGR_DEVICE_COUNT_MAX] = {'\0'};
     unsigned char lManfType;
-    char lAdvtBeaconName[BTRMGR_NAME_LEN_MAX + 16] = {'\0'};
-    char lPropertyValue[BTRMGR_NAME_LEN_MAX] = {'\0'};
+    char lAdvtBeaconName[BTRMGR_MAX_STR_LEN + 16] = {'\0'};
+    char lPropertyValue[BTRMGR_MAX_STR_LEN] = {'\0'};
 
     if (BTRMGR_SysDiagInfo(0, BTRMGR_SYSTEM_ID_UUID, lPropertyValue, BTRMGR_LE_OP_READ_VALUE) == BTRMGR_RESULT_SUCCESS)
     {
@@ -6863,7 +6863,7 @@ BTRMGR_LE_StartAdvertisement (
        {
             btrMgr_RemoveChars(lPropertyValue, ':');
             btrMgr_SetCMMac(pstBTMGR_LeCustomAdvt->device_mac, lPropertyValue);
-            snprintf(lAdvtBeaconName, BTRMGR_NAME_LEN_MAX + 16, "XLE_%s", lPropertyValue);
+            snprintf(lAdvtBeaconName, BTRMGR_MAX_STR_LEN + 16, "XLE_%s", lPropertyValue);
        }
     }
     else

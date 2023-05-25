@@ -324,7 +324,7 @@ btrMgr_PairDevice (
     }
 
     rbusValue_t value = rbusProperty_GetValue(prop);
-    BTRMGRLOG_INFO("Device handle = %lld  \n", rbusValue_GetUInt64(value));
+    BTRMGRLOG_INFO("Device handle = %llu  \n", rbusValue_GetUInt64(value));
 
     rc = BTRMGR_PairDevice(0, ((BTRMgrDeviceHandle)( rbusValue_GetUInt64(value)) ));
     if (BTRMGR_RESULT_SUCCESS == rc) {
@@ -354,7 +354,7 @@ btrMgr_UnPairDevice (
     }
 
     rbusValue_t value = rbusProperty_GetValue(prop);
-    BTRMGRLOG_INFO("UnPairDevice handle = %lld \n", rbusValue_GetUInt64(value));
+    BTRMGRLOG_INFO("UnPairDevice handle = %llu \n", rbusValue_GetUInt64(value));
     
     rc = BTRMGR_UnpairDevice(0, ((BTRMgrDeviceHandle)(rbusValue_GetUInt64(value))));
     if (BTRMGR_RESULT_SUCCESS == rc) {
@@ -506,7 +506,7 @@ btrMgr_DisconnectFromDevice (
     }
 
     rbusValue_t value = rbusProperty_GetValue(prop);
-    BTRMGRLOG_INFO("DisConnectToDevice handle = %lld \n", rbusValue_GetUInt64(value));
+    BTRMGRLOG_INFO("DisConnectToDevice handle = %llu \n", rbusValue_GetUInt64(value));
     rc = BTRMGR_DisconnectFromDevice(0, (BTRMgrDeviceHandle)(rbusValue_GetUInt64(value)));
     if (BTRMGR_RESULT_SUCCESS == rc) {
         BTRMGRLOG_INFO ("Success\n");
@@ -1315,11 +1315,12 @@ btrMgr_EventCallback (
          }
 
 	 rbusValue_Init(&value);
-
+         
          BTRMGRLOG_INFO("Post Battery Info ready event \n");
 
          event.name = eventDataElements[15].name;
          event.data = data;
+         event.type = RBUS_EVENT_GENERAL;
 
          rc = rbusEvent_Publish(rbusHandle, &event);
          rbusObject_Release(data);

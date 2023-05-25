@@ -224,7 +224,7 @@ BTRMgr_PI_SetLEBeaconLimitingStatus (
     else if (strcmp(limitDetection->valuestring, persistentData->limitBeaconDetection)) { // Only if Beacon change write persistent memory
 
         /* cJSON_String char *valuestring; This is a pointer */
-        // TODO: STRCPY_S(limitDetection->valuestring,sizeof(limitDetection->valuestring), persistentData->limitBeaconDetection); 
+        //TODO: STRCPY_S(limitDetection->valuestring,sizeof(limitDetection->valuestring), persistentData->limitBeaconDetection); 
         strcpy(limitDetection->valuestring, persistentData->limitBeaconDetection);
         writeToPersistentFile(BTRMGR_PERSISTENT_DATA_PATH, btData);
     }
@@ -814,7 +814,7 @@ BTRMgr_PI_SetAllProfiles (
         BTRMGRLOG_DEBUG ("Writing empty data\n");
     }
 
-    if (persistentData->limitBeaconDetection && *(persistentData->limitBeaconDetection) != '\0') {
+    if (persistentData->limitBeaconDetection[0] != '\0') {
         cJSON_AddStringToObject(piData, "LimitBeaconDetection", persistentData->limitBeaconDetection);
     }
 
