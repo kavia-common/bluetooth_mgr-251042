@@ -1672,7 +1672,7 @@ int main(int argc, char *argv[])
                             case 1:
                             {
                                 printf("Enter UUID of Service\n");
-                                if (fgets(lUUID, sizeof(lUUID), stdin)) {
+                                if(scanf("%s", lUUID)) {
                                 }
                                 printf("Enter Service Type\n");
                                 printf("1 - Primary | 0 - Secondary\n");
@@ -1685,10 +1685,10 @@ int main(int argc, char *argv[])
                             case 3:
                             {
                                 printf("Enter UUID\n");
-                                if (fgets(lUUID, sizeof(lUUID), stdin)) {
+                                if (scanf("%s", lUUID)) {
                                 }
                                 printf("Enter UUID of parent\n");
-                                if (fgets(lParentUUID, sizeof(lParentUUID), stdin)) {
+                                if (scanf("%s", lParentUUID)) {
                                 }
                                 do {
                                     printf("Enter the characteristic flags \n");
@@ -1720,7 +1720,7 @@ int main(int argc, char *argv[])
                                 if (0x1 == (lFlagMask & 0x1))
                                 {
                                     printf("Enter value of the characteristic\n");
-                                    if (fgets(lValue, sizeof(lValue), stdin)) {
+                                    if (scanf("%s", lValue)) {
                                     }
                                 }
                                 BTRMGR_LE_SetGattInfo(0, lParentUUID, lUUID, lFlagMask, lValue, (lChoice == 2?BTRMGR_LE_PROP_CHAR: BTRMGR_LE_PROP_DESC));
