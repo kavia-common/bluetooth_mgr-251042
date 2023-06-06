@@ -49,6 +49,7 @@
 
 #include "safec_lib.h"
 
+#define PACKET_OVERHEAD_SIZE 22
 /* Local types */
 typedef struct _stBTRMgrSOHdl {
     stBTRMgrMediaStatus     lstBtrMgrSoStatus;
@@ -543,7 +544,7 @@ BTRMgr_SO_GetEstimatedInABufSize (
         pstBtrMgrSoOutSbcInfo = (stBTRMgrSBCInfo*)(apstBtrMgrSoOutASettings->pstBtrMgrOutCodecInfo);
         lui16OutFrameLen    = pstBtrMgrSoOutSbcInfo->ui16SbcFrameLen;
         lui16OutBitrateKbps = pstBtrMgrSoOutSbcInfo->ui16SbcBitrate;
-        lui16OutMtu         = floor(apstBtrMgrSoOutASettings->i32BtrMgrDevMtu/lui16OutFrameLen) * lui16OutFrameLen;
+        lui16OutMtu         = floor((apstBtrMgrSoOutASettings->i32BtrMgrDevMtu - PACKET_OVERHEAD_SIZE)/lui16OutFrameLen) * lui16OutFrameLen;
     }
 
     

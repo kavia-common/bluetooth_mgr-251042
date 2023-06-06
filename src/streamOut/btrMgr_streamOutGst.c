@@ -63,8 +63,7 @@
 #define BTRMGR_SBC_ALLOCATION_LOUDNESS      1           // Need a better way to pass/map this from the upper layers
 
 #define BTMGR_TIMEOUT_SEND_EMPTY_BUFFERS 100
-
-
+#define PACKET_OVERHEAD_SIZE 22
 #if defined(BUILD_SKY)
 #define TV_CUSTOM_DELAY_COMP 1
 #endif
@@ -687,7 +686,7 @@ BTRMgr_SO_GstStart (
     unsigned int lui32InBufMaxSize = GST_USECOND * ai32InBufMaxSize * 1000;
     unsigned int lui32InBitsPSampleInChannels = (lui32InBitsPSample/8) * ai32InChannels;
     unsigned int lui32InRate = ai32InRate/1000;
-    unsigned int lui32MinFrames = floor(ai32BTDevMTU/aui16SbcFrameLength);
+    unsigned int lui32MinFrames = floor((ai32BTDevMTU - PACKET_OVERHEAD_SIZE)/aui16SbcFrameLength);
     unsigned int lui32RtpMtu = (lui32MinFrames * aui16SbcFrameLength) + 13; // 8 byte header - BT HCI Packet ( 4 byte ACL Header [ 4 byte L2CAP Header { 12 byte RTP Packet < 1 byte SBC header > } ] )
 
     g_object_set (appsrc, "min-latency", lui32InBufMaxSize/(lui32InRate * lui32InBitsPSampleInChannels), NULL);
@@ -700,7 +699,7 @@ BTRMgr_SO_GstStart (
     g_object_set (aecapsfilter, "caps", audEncSrcCaps, NULL);
 
     g_object_set (rtpaudpay, "mtu", lui32RtpMtu, NULL);
-    g_object_set (rtpaudpay, "min-frames", lui32MinFrames, NULL);
+    g_object_set (rtpaudpay, "min-frames", -1, NULL);
     g_object_set (rtpaudpay, "ssrc", 1, NULL);
     g_object_set (rtpaudpay, "seqnum-offset", 0, NULL);
     g_object_set (rtpaudpay, "timestamp-offset", 1, NULL);
