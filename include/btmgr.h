@@ -219,7 +219,7 @@ typedef enum _BTRMGR_DeviceOperationType_t {
  * @brief Represents the bluetooth power states.
  */
 typedef enum _BTRMGR_DevicePower_t {
-    BTRMGR_DEVICE_POWER_ACTIVE = 0,
+    BTRMGR_DEVICE_POWER_ACTIVE = 1,
     BTRMGR_DEVICE_POWER_LOW,
     BTRMGR_DEVICE_POWER_STANDBY
 } BTRMGR_DevicePower_t;

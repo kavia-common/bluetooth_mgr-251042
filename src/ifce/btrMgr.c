@@ -4761,6 +4761,7 @@ BTRMGR_GetConnectedDevices (
 
                    lpstBtrMgrPDevice->m_vendorID     = lstBtrCoreListOfPDevices.devices[i].ui32VendorId;
                    lpstBtrMgrPDevice->m_isConnected  = 1;
+                   lpstBtrMgrPDevice->m_powerStatus  = BTRMGR_DEVICE_POWER_ACTIVE;
 
                    strncpy (lpstBtrMgrPDevice->m_name,          lstBtrCoreListOfPDevices.devices[i].pcDeviceName,   (BTRMGR_NAME_LEN_MAX - 1));
                    strncpy (lpstBtrMgrPDevice->m_deviceAddress, lstBtrCoreListOfPDevices.devices[i].pcDeviceAddress,(BTRMGR_NAME_LEN_MAX - 1));
@@ -4803,6 +4804,7 @@ BTRMGR_GetConnectedDevices (
                         lpstBtrMgrSDevice->m_deviceHandle = lstBtrCoreListOfSDevices.devices[i].tDeviceId;
                         lpstBtrMgrSDevice->m_vendorID     = lstBtrCoreListOfSDevices.devices[i].ui32VendorId;
                         lpstBtrMgrSDevice->m_deviceType   = btrMgr_MapDeviceTypeFromCore(lstBtrCoreListOfSDevices.devices[i].enDeviceType);
+                        lpstBtrMgrSDevice->m_powerStatus  = BTRMGR_DEVICE_POWER_ACTIVE;
 
                         strncpy (lpstBtrMgrSDevice->m_name,          lstBtrCoreListOfSDevices.devices[i].pcDeviceName,   (BTRMGR_NAME_LEN_MAX - 1));
                         strncpy (lpstBtrMgrSDevice->m_deviceAddress, lstBtrCoreListOfSDevices.devices[i].pcDeviceAddress,(BTRMGR_NAME_LEN_MAX - 1));
