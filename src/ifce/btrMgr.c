@@ -5048,7 +5048,6 @@ BTRMGR_StartAudioStreamingOut_StartUp (
                 isConnected     = lstPersistentData.profileList[i32ProfileIdx].deviceList[i32DeviceIdx].isConnected;
 
                 if (isConnected && lDeviceHandle) {
-                    ghBTRMgrDevHdlLastConnected = lDeviceHandle;
                     if(strcmp(lstPersistentData.profileList[i32ProfileIdx].profileId, BTRMGR_A2DP_SINK_PROFILE_ID) == 0) {
                         char                   lPropValue[BTRMGR_LE_STR_LEN_MAX] = {'\0'};
                         BTRMGR_SysDiagChar_t   lenDiagElement = BTRMGR_SYS_DIAG_POWERSTATE;
@@ -5067,7 +5066,7 @@ BTRMGR_StartAudioStreamingOut_StartUp (
                                 BTRMGRLOG_ERROR ("btrMgr_StartAudioStreamingOut - Failure\n");
                                 lenBtrMgrResult = BTRMGR_RESULT_GENERIC_FAILURE;
                             }
-
+                            ghBTRMgrDevHdlLastConnected = lDeviceHandle;
                             gIsAudOutStartupInProgress = BTRMGR_STARTUP_AUD_COMPLETED;
                         }
                         else {
@@ -5757,11 +5756,7 @@ btrMgr_MediaControl (
                             lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_enmediaCtrlCmd     = BTRMGR_MEDIA_CTRL_VOLUMEUP;
                             BTRMGRLOG_TRACE (" Volume Up %d \n", ui8CurVolume);
 #ifdef RDKTV_PERSIST_VOLUME_SKY
-                            if ((aenBtrCoreDevTy == enBTRCoreSpeakers) || (aenBtrCoreDevTy == enBTRCoreHeadSet)) {
-                                btrMgr_SetLastVolume(aui8AdapterIdx, ui8CurVolume, ahBTRMgrDevHdl, BTRMGR_A2DP_SINK_PROFILE_ID);
-                            } else if ((aenBtrCoreDevTy == enBTRCoreMobileAudioIn) || (aenBtrCoreDevTy == enBTRCorePCAudioIn)) {
-                                btrMgr_SetLastVolume(aui8AdapterIdx, ui8CurVolume, ahBTRMgrDevHdl, BTRMGR_A2DP_SRC_PROFILE_ID);
-                            }
+                            btrMgr_SetLastVolume(aui8AdapterIdx, ui8CurVolume, ahBTRMgrDevHdl, BTRMGR_A2DP_SINK_PROFILE_ID);
 #endif
                         }
                     }
@@ -5799,11 +5794,7 @@ btrMgr_MediaControl (
                             lstEventMessage.m_mediaInfo.m_mediaDevStatus.m_enmediaCtrlCmd   = BTRMGR_MEDIA_CTRL_VOLUMEDOWN;
                             BTRMGRLOG_TRACE (" Volume Down %d \n", ui8CurVolume);
 #ifdef RDKTV_PERSIST_VOLUME_SKY
-                            if ((aenBtrCoreDevTy == enBTRCoreSpeakers) || (aenBtrCoreDevTy == enBTRCoreHeadSet)) {
-                                btrMgr_SetLastVolume(aui8AdapterIdx, ui8CurVolume, ahBTRMgrDevHdl, BTRMGR_A2DP_SINK_PROFILE_ID);
-                            } else if ((aenBtrCoreDevTy == enBTRCoreMobileAudioIn) || (aenBtrCoreDevTy == enBTRCorePCAudioIn)) {
-                                btrMgr_SetLastVolume(aui8AdapterIdx, ui8CurVolume, ahBTRMgrDevHdl, BTRMGR_A2DP_SRC_PROFILE_ID);
-                            }
+                            btrMgr_SetLastVolume(aui8AdapterIdx, ui8CurVolume, ahBTRMgrDevHdl, BTRMGR_A2DP_SINK_PROFILE_ID);
 #endif
                         }
                     }
@@ -6181,10 +6172,7 @@ BTRMGR_SetDeviceDelay (
     enBTRCoreRet                lenBtrCoreRet       = enBTRCoreSuccess;
     enBTRCoreDeviceType         lenBtrCoreDevTy     = enBTRCoreUnknown;
     enBTRCoreDeviceClass        lenBtrCoreDevCl     = enBTRCore_DC_Unknown;
-    BTRMGR_EventMessage_t       lstEventMessage;
 
-
-    MEMSET_S(&lstEventMessage, sizeof(lstEventMessage), 0, sizeof(lstEventMessage));
     if (!ghBTRCoreHdl) {
         BTRMGRLOG_ERROR ("BTRCore is not Inited\n");
         return BTRMGR_RESULT_INIT_FAILED;
