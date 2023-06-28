@@ -66,7 +66,9 @@
 #define BTRMGR_DEVCONN_CHECK_RETRY_ATTEMPTS 3
 #define BTRMGR_DEVCONN_PWRST_CHANGE_TIME    3
 #define BTRMGR_DEVPAIR_HANDLE_RESET_TIME    10
-
+#define BTMGR_RECONNECTION_HOLD_OFF 3
+#define BTMGR_RECONNECTION_ATTEMPTS 3
+#define BTMGR_AVDTP_SUSPEND_MAX_RETRIES 3
 #define BTRMGR_DISCOVERY_HOLD_OFF_TIME      120
 #define BTRMGR_UNITACTIVATION_STATUS_CHECK_TIME_INTERVAL 20
 
@@ -122,6 +124,13 @@ typedef struct _BTRMGR_DiscoveryHandle_t {
     BTRMGR_DiscoveryState_t         m_disStatus;
     BTRMGR_DiscoveryFilterHandle_t  m_disFilter;
 } BTRMGR_DiscoveryHandle_t;
+
+typedef struct _BTRMGR_ConnectionInformation_t {
+    BTRMgrDeviceHandle deviceHandle;
+    guint timeToWait;
+    BTRMGR_DeviceOperationType_t connectAs;
+    unsigned char lui8AdapterIdx;
+} BTRMGR_ConnectionInformation_t;
 
 //TODO: Move to a local handle. Mutex protect all
 static GMainContext*                    gmainContext                = NULL;
@@ -1324,8 +1333,62 @@ btrMgr_CheckIfDevicePrevDetected (
 
     return 0;
 }
+#ifndef LE_MODE
+static gpointer
+btrMgr_ConnectCb(
+    gpointer gpDeviceConnectionHdl
+)
+{
 
+    BTRMGR_ConnectionInformation_t * deviceConnectionHdl = (BTRMGR_ConnectionInformation_t *) gpDeviceConnectionHdl;
+    guint8 reconnectAttepts = 0;
+    if (gpDeviceConnectionHdl == NULL)
+    {
+        BTRMGRLOG_ERROR("Invalid parameter\n");
+        return NULL;
+    }
+    BTRMGRLOG_INFO("waiting to reconnect for %u seconds\n", deviceConnectionHdl->timeToWait);
+    sleep(deviceConnectionHdl->timeToWait);
+    BTRMGRLOG_INFO("Connecting back to device %lld, and starting audio\n", deviceConnectionHdl->deviceHandle);
+    while (eBTRMgrSuccess != btrMgr_StartAudioStreamingOut(deviceConnectionHdl->lui8AdapterIdx, deviceConnectionHdl->deviceHandle, deviceConnectionHdl->connectAs, 0,0,0) && reconnectAttepts < BTMGR_RECONNECTION_ATTEMPTS)
+    {
+        BTRMGRLOG_INFO("waiting to reconnect for %u seconds\n", deviceConnectionHdl->timeToWait);
+        sleep(deviceConnectionHdl->timeToWait);
+        BTRMGRLOG_INFO("Connecting back to device %lld, and starting audio\n", deviceConnectionHdl->deviceHandle);
+        reconnectAttepts++;
+    }
+    free(deviceConnectionHdl);
+    deviceConnectionHdl = NULL;
+    return NULL;
+}
 
+static unsigned char
+btrMgr_ConnectBackToDevice(
+    unsigned char                   aui8AdapterIdx,
+    BTRMgrDeviceHandle              ahBTRMgrDevHdl,
+    BTRMGR_DeviceOperationType_t    connectAs
+)
+{
+    BTRMGR_ConnectionInformation_t *deviceConnectionHdl = malloc(sizeof(BTRMGR_ConnectionInformation_t));
+    GThread * pReconnectThread = NULL;
+    if (deviceConnectionHdl == NULL)
+    {
+        BTRMGRLOG_ERROR("Could not allocate memory\n");
+        return 0;
+    }
+    deviceConnectionHdl->lui8AdapterIdx = aui8AdapterIdx;
+    deviceConnectionHdl->connectAs = connectAs;
+    deviceConnectionHdl->deviceHandle = ahBTRMgrDevHdl;
+    deviceConnectionHdl->timeToWait = BTMGR_RECONNECTION_HOLD_OFF;
+    pReconnectThread = g_thread_new("btrMgr_reconnect_thread", btrMgr_ConnectCb, (gpointer) deviceConnectionHdl);
+    if (!pReconnectThread)
+    {
+        BTRMGRLOG_ERROR("Could not create thread to reconnect to device\n");
+        free(deviceConnectionHdl);
+    }
+    return 1;
+}
+#endif
 static BTRMGR_DeviceType_t
 btrMgr_MapDeviceTypeFromCore (
     enBTRCoreDeviceClass    device_type
@@ -7676,7 +7739,9 @@ btrMgr_DeviceStatusCb (
     enBTRCoreRet            lenBtrCoreRet   = enBTRCoreSuccess;
     BTRMGR_EventMessage_t   lstEventMessage;
     BTRMGR_DeviceType_t     lBtrMgrDevType  = BTRMGR_DEVICE_TYPE_UNKNOWN;
-
+#ifndef LE_MODE
+    static guint8           ui8BtrMgrAvdtpReconnections = 0;
+#endif
     MEMSET_S(&lstEventMessage, sizeof(lstEventMessage), 0, sizeof(lstEventMessage));
 
     BTRMGRLOG_INFO ("Received status callback\n");
@@ -7724,6 +7789,32 @@ btrMgr_DeviceStatusCb (
         case enBTRCoreDevStInitialized:
             break;
         case enBTRCoreDevStConnecting:
+            break;
+        case enBTRCoreDevStSuspended:
+#ifndef LE_MODE
+            //there could be a disconnect in progress, but not complete, this could be why the transport goes idle
+            if (ghBTRMgrDevHdlCurStreaming == p_StatusCB->deviceId)
+            {
+                BTRMGRLOG_WARN("AVDTP stream has been suspended by external device, recover by disconnecting and reconnecting\n");
+                if (ui8BtrMgrAvdtpReconnections < BTMGR_AVDTP_SUSPEND_MAX_RETRIES)
+                {
+                    ui8BtrMgrAvdtpReconnections++;
+                    if (BTRCore_DisconnectDevice(ghBTRCoreHdl, p_StatusCB->deviceId, enBTRCoreSpeakers) == enBTRCoreSuccess)
+                    {
+                        BTRMGRLOG_INFO("Disconnected successfully from external device\n");
+                        btrMgr_ConnectBackToDevice(0, p_StatusCB->deviceId, BTRMGR_DEVICE_OP_TYPE_AUDIO_OUTPUT);
+                    }
+                    else
+                    {
+                        BTRMGRLOG_ERROR("Could not disconnect from external device\n");
+                    }
+                }
+                else
+                {
+                    BTRMGRLOG_WARN("Stream is suspended, not trying reconnect\n");
+                }
+            }
+#endif
             break;
         case enBTRCoreDevStConnected:               /*  notify user device back   */
             if (enBTRCoreDevStLost == p_StatusCB->eDevicePrevState || enBTRCoreDevStPaired == p_StatusCB->eDevicePrevState) {
@@ -7933,6 +8024,9 @@ btrMgr_DeviceStatusCb (
             gIsUserInitiated = 0;
             break;
         case enBTRCoreDevStPlaying:
+#ifndef LE_MODE
+            ui8BtrMgrAvdtpReconnections = 0;
+#endif
             if (btrMgr_MapDeviceTypeFromCore(p_StatusCB->eDeviceClass) == BTRMGR_DEVICE_TYPE_SMARTPHONE ||
                 btrMgr_MapDeviceTypeFromCore(p_StatusCB->eDeviceClass) == BTRMGR_DEVICE_TYPE_TABLET) {
                 btrMgr_MapDevstatusInfoToEventInfo ((void*)p_StatusCB, &lstEventMessage, BTRMGR_EVENT_RECEIVED_EXTERNAL_PLAYBACK_REQUEST);
@@ -8498,7 +8592,6 @@ btrMgr_ConnectionInAuthenticationCb (
 #ifndef LE_MODE
             }
 #endif
-
             BTRMGRLOG_WARN ("Incoming Connection accepted\n");
             *api32ConnInAuthResp = 1;
         }
@@ -8509,7 +8602,7 @@ btrMgr_ConnectionInAuthenticationCb (
                 btrMgr_SetDisconnDevHoldOffTimer(apstConnCbInfo->stKnownDevice.tDeviceId);
             }
             *api32ConnInAuthResp = 0;
-        }
+         }
     }
     else if ((apstConnCbInfo->stKnownDevice.enDeviceType == enBTRCore_DC_HID_Keyboard)      ||
              (apstConnCbInfo->stKnownDevice.enDeviceType == enBTRCore_DC_HID_Mouse)         ||
