@@ -163,7 +163,7 @@ static gboolean btrMgr_SO_GstReadyForData(gpointer user_data)
 {
     stBTRMgrSOGst*  pstBtrMgrSoGst = (stBTRMgrSOGst*) user_data;
     g_mutex_lock(&pstBtrMgrSoGst->pipelineDataMutex);
-    pstBtrMgrSoGst->bPipelineReady = true;
+    pstBtrMgrSoGst->bPipelineReady = TRUE;
     g_mutex_unlock(&pstBtrMgrSoGst->pipelineDataMutex);
     return G_SOURCE_REMOVE;
 }
@@ -761,7 +761,7 @@ BTRMgr_SO_GstStart (
         g_source_unref(source);
 
         //This timeout ensures that all streams start after at least BTMGR_TIMEOUT_SEND_EMPTY_BUFFERS ms
-        pstBtrMgrSoGst->bPipelineReady = false;
+        pstBtrMgrSoGst->bPipelineReady = FALSE;
         BTRMGRLOG_INFO("Not sending audio data for %d ms\n", BTMGR_TIMEOUT_SEND_EMPTY_BUFFERS);
         GSource* pipelineReadySource = g_timeout_source_new(BTMGR_TIMEOUT_SEND_EMPTY_BUFFERS);
         g_source_set_priority(pipelineReadySource, G_PRIORITY_DEFAULT);
